@@ -2,6 +2,7 @@ import { apiFetch, clearAccessToken, getAccessToken, getActiveUserId, setAccessT
 import { closeDrawer, openTaskDrawer } from './drawer.js';
 import { isGuideModeEnabled, openHelpCenterModal, renderContextualHelpBanner, setGuideModeEnabled, syncGuideToggleButton } from './help_guide.js';
 import { setupCommandPalette } from './command_palette.js';
+import { setupFocusZoom } from './focus_zoom.js';
 import { renderDashboard } from './views/dashboard.js';
 import { renderIntakeView } from './views/intake.js';
 import { renderCapacityView } from './views/capacity.js';
@@ -776,6 +777,7 @@ async function bootstrap() {
 
   setupGlobalSearch();
   setupCommandPalette();
+  setupFocusZoom();
   syncGuideToggleButton();
 
   // Tema Claro / Oscuro STULZ persistido

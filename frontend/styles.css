@@ -2978,3 +2978,119 @@ p, textarea, input, select, .help-guide-plain, .help-guide-role, .help-guide-tip
   color: var(--color-text-muted);
   flex: 1;
 }
+
+/* ==================== AUTO-ZOOM INTELIGENTE Y ZOOM AMPLIADO DE PANEL ==================== */
+.btn-zoom-top {
+  background: var(--bg-subtle);
+  border: 1px solid var(--color-border-strong);
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 9px;
+  cursor: pointer;
+  white-space: nowrap;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.btn-zoom-top.active {
+  background: #FDECEC;
+  border-color: #E30613;
+  color: #B80510;
+}
+[data-theme="dark"] .btn-zoom-top {
+  background: #1F242D;
+  border-color: #3B4354;
+  color: #9CA3AF;
+}
+[data-theme="dark"] .btn-zoom-top.active {
+  background: rgba(227, 6, 19, 0.22);
+  border-color: #E30613;
+  color: #FCA5A5;
+}
+
+/* Nivel 1: Auto-Zoom suave al interactuar sin romper clics ni Drag & Drop */
+html.fz-enabled #workspace-content .card,
+html.fz-enabled #workspace-content .stulz-kpi-card,
+html.fz-enabled #workspace-content .stulz-onb-step,
+html.fz-enabled #workspace-content .stulz-hero-card,
+html.fz-enabled #workspace-content .kanban-swimlane {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, opacity 0.2s ease, border-color 0.2s ease;
+}
+html.fz-enabled #workspace-content.fz-has-focus .card:not(.fz-active):not(:has(.fz-active)),
+html.fz-enabled #workspace-content.fz-has-focus .stulz-kpi-card:not(.fz-active),
+html.fz-enabled #workspace-content.fz-has-focus .stulz-onb-step:not(.fz-active),
+html.fz-enabled #workspace-content.fz-has-focus .stulz-hero-card:not(.fz-active),
+html.fz-enabled #workspace-content.fz-has-focus .kanban-swimlane:not(.fz-active) {
+  opacity: 0.72;
+}
+html.fz-enabled #workspace-content .fz-active {
+  opacity: 1 !important;
+  position: relative;
+  z-index: 8;
+  border-color: #E30613 !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22), 0 0 0 1px rgba(227, 6, 19, 0.55) !important;
+}
+html.fz-enabled #workspace-content .card.fz-active,
+html.fz-enabled #workspace-content .stulz-kpi-card.fz-active,
+html.fz-enabled #workspace-content .stulz-onb-step.fz-active {
+  transform: scale(1.016);
+}
+
+/* Botón discreto ⤢ en cada cabecera de tarjeta para Zoom 95% */
+.fz-card-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  background: transparent;
+  border: 1px solid var(--color-border-strong);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  margin-left: 8px;
+  transition: border-color 0.14s, color 0.14s, background-color 0.14s;
+}
+.fz-card-expand-btn:hover {
+  border-color: #E30613;
+  color: #FFFFFF;
+  background: #E30613;
+}
+
+/* Nivel 2: Modo Zoom Ampliado al 95% de pantalla */
+.fz-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(9, 11, 16, 0.78);
+  backdrop-filter: blur(3px);
+  z-index: 1300;
+}
+.fz-exit-btn {
+  position: fixed;
+  top: 14px;
+  right: 20px;
+  z-index: 1320;
+  padding: 8px 16px !important;
+  font-size: 12.5px !important;
+  box-shadow: 0 6px 20px rgba(227, 6, 19, 0.45) !important;
+}
+.fz-expanded {
+  position: fixed !important;
+  top: 56px !important;
+  left: 2.5vw !important;
+  width: 95vw !important;
+  max-width: 95vw !important;
+  height: calc(100vh - 76px) !important;
+  max-height: calc(100vh - 76px) !important;
+  overflow: auto !important;
+  z-index: 1310 !important;
+  margin: 0 !important;
+  transform: none !important;
+  opacity: 1 !important;
+  border: 2px solid #E30613 !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55) !important;
+  font-size: 108% !important;
+}
+body.fz-locked {
+  overflow: hidden !important;
+}

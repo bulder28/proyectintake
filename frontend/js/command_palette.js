@@ -13,6 +13,7 @@ import {
 } from './app.js';
 import { openTaskDrawer } from './drawer.js';
 import { isGuideModeEnabled, openHelpCenterModal, renderContextualHelpBanner, setGuideModeEnabled, syncGuideToggleButton } from './help_guide.js';
+import { isFocusZoomEnabled, setFocusZoomEnabled } from './focus_zoom.js';
 
 let isOpen = false;
 let activeIndex = 0;
@@ -115,6 +116,14 @@ function getStaticCommands() {
       title: 'Alternar Tema Claro / Oscuro STULZ',
       keywords: 'tema oscuro claro dark light modo noche',
       run: () => document.getElementById('btn-toggle-theme')?.click(),
+    },
+    {
+      group: 'ENTORNO Y AYUDA',
+      icon: '🔍',
+      title: isFocusZoomEnabled() ? 'Desactivar Auto-Zoom Inteligente' : 'Activar Auto-Zoom Inteligente',
+      hint: 'Alt+Z amplía panel',
+      keywords: 'zoom autozoom lupa foco ampliar panel',
+      run: () => setFocusZoomEnabled(!isFocusZoomEnabled()),
     },
     {
       group: 'ENTORNO Y AYUDA',
