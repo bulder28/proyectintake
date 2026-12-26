@@ -692,6 +692,20 @@ async function bootstrap() {
   setupGlobalSearch();
   setupAiPanel();
   syncGuideToggleButton();
+
+  // Tema Claro / Oscuro STULZ persistido
+  const applyTheme = (theme) => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('pi_theme', theme);
+    const tBtn = document.getElementById('btn-toggle-theme');
+    if (tBtn) tBtn.textContent = theme === 'dark' ? '☀️' : '🌙';
+  };
+  applyTheme(localStorage.getItem('pi_theme') || 'light');
+  document.getElementById('btn-toggle-theme')?.addEventListener('click', () => {
+    const cur = document.documentElement.getAttribute('data-theme') || 'light';
+    applyTheme(cur === 'dark' ? 'light' : 'dark');
+  });
+
   document.getElementById('btn-toggle-guide')?.addEventListener('click', () => {
     setGuideModeEnabled(!isGuideModeEnabled());
     syncGuideToggleButton();
