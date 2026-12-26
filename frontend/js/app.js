@@ -245,15 +245,17 @@ export async function refreshPortfolioState() {
       .join('');
     sel.value = String(state.activeProjectId);
     const active = state.projects.find((p) => p.id === state.activeProjectId);
-    document.getElementById('sidebar-proj-avatar').textContent = active.project_code.slice(-4);
+    const codeParts = active.project_code.split('-');
+    const shortBadge = codeParts[codeParts.length - 1].slice(0, 4);
+    document.getElementById('sidebar-proj-avatar').textContent = shortBadge;
     document.getElementById('sidebar-proj-subtitle').textContent = `${PHASE_LABELS[active.lifecycle_phase] || active.lifecycle_phase} · ${active.delivery_methodology}`;
     const mini = document.getElementById('sidebar-gate-mini');
     if (active.next_gate.next_phase) {
       mini.innerHTML = active.next_gate.can_advance
-        ? `<strong style="color:var(--green-text);">✓ Gate listo:</strong> avanzar a ${escapeHtml(PHASE_LABELS[active.next_gate.next_phase])}`
-        : `<strong>🔒 Próximo Gate:</strong> ${active.next_gate.blockers.length} pendiente(s)`;
+        ? `<div class="gate-led-row"><span class="gate-led ok"></span><span><strong>Gate listo:</strong> ${escapeHtml(PHASE_LABELS[active.next_gate.next_phase])}</span></div>`
+        : `<div class="gate-led-row"><span class="gate-led warn"></span><span><strong>Próximo Gate:</strong> ${active.next_gate.blockers.length} pendiente(s)</span></div>`;
     } else {
-      mini.innerHTML = '<strong style="color:var(--green-text);">🏁 Proyecto cerrado y auditado</strong>';
+      mini.innerHTML = '<div class="gate-led-row"><span class="gate-led ok"></span><span><strong>Proyecto cerrado y auditado</strong></span></div>';
     }
   } else {
     sel.innerHTML = '<option value="">Sin proyectos aprobados</option>';
