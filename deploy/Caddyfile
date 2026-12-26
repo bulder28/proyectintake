@@ -1,0 +1,27 @@
+# Proxy Inverso TLS/HTTPS Interno para ProyectIntake en Red Local (LAN)
+# Sustituya `proyectintake.empresa.local` por el DNS interno o IP de su VM.
+# Con `tls internal`, Caddy genera una CA local automática (puede sustituirla por
+# su certificado corporativo: `tls /etc/caddy/certs/app.crt /etc/caddy/certs/app.key`).
+
+proyectintake.empresa.local {
+    tls internal
+
+    encode zstd gzip
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
+
+    # Límite de tamaño de petición para evitar abusos de memoria
+    request_body {
+        max_size 10MB
+    }
+
+    reverse_proxy proyectintake:8000 {
+        header_up X-Real-IP {remote_host}
+    }
+}

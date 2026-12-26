@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ProyectIntake · Gestión de Proyectos de Digitalización</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230052CC'/><path d='M9 17l5 5 9-11' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- Barra Superior Limpia: reservada exclusivamente para acciones universales (búsqueda, creación, alertas y perfil) -->
+  <header class="jira-topbar" role="banner">
+    <div class="topbar-left">
+      <button class="icon-btn" id="btn-toggle-sidebar" aria-label="Contraer o expandir barra lateral" title="Contraer o expandir barra lateral">☰</button>
+      <a class="jira-brand" id="brand-home" href="#dashboard" aria-label="Inicio ProyectIntake">
+        <span class="jira-logo-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <rect width="24" height="24" rx="5" fill="#0052CC"/>
+            <path d="M6.5 13.5L10.5 17.5L17.5 8.5" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span class="jira-brand-name">ProyectIntake</span>
+      </a>
+
+      <button class="btn-jira-create" id="btn-global-create" aria-label="Crear nuevo elemento">+ Crear</button>
+    </div>
+
+    <div class="topbar-right">
+      <div class="global-search-wrap" role="search">
+        <span class="search-icon" aria-hidden="true">🔍</span>
+        <input type="text" id="global-search-input" class="global-search-input" aria-label="Buscar proyectos, tareas, requisitos o cambios" placeholder="Buscar PRJ-, T-, REQ-, CR-... (Ctrl+K)" autocomplete="off" />
+        <div id="global-search-results" class="search-dropdown hidden" role="listbox"></div>
+      </div>
+
+      <span id="last-updated-pill" class="freshness-pill" title="Marca de última sincronización con el servidor">Actualizado: —</span>
+
+      <button class="icon-btn notif-btn" id="btn-notif-bell" aria-label="Ver alertas y notificaciones" title="Alertas y notificaciones">
+        🔔 <span id="notif-badge" class="notif-badge hidden">0</span>
+      </button>
+
+      <a href="/docs" target="_blank" class="icon-btn" aria-label="Abrir documentación API Swagger" title="API OpenAPI / Swagger">⚡</a>
+
+      <div class="role-switcher-wrap" id="role-switcher-wrap" title="Perfil activo (RBAC y Separación de Funciones)">
+        <span id="user-avatar-chip" class="avatar avatar-blue" aria-hidden="true">DR</span>
+        <select id="role-switcher" class="top-role-select" aria-label="Seleccionar perfil activo"></select>
+        <span id="user-session-label" class="hidden" style="font-size:12.5px;font-weight:600;color:var(--text-primary);padding:0 6px;"></span>
+        <button id="btn-logout" class="btn btn-outline btn-sm hidden" type="button" title="Cerrar sesión">Salir</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="jira-body" id="jira-body">
+    <!-- Barra Lateral Jerárquica con Destacados, Recientes y Secciones Expandibles -->
+    <aside class="jira-sidebar" id="jira-sidebar" aria-label="Navegación principal">
+      <div class="sidebar-project-header">
+        <div class="proj-avatar" id="sidebar-proj-avatar" aria-hidden="true">PR</div>
+        <div class="proj-header-meta">
+          <select id="sidebar-project-select" class="sidebar-proj-select" aria-label="Proyecto activo"></select>
+          <div id="sidebar-proj-subtitle" class="proj-header-sub">Proyecto de digitalización</div>
+        </div>
+        <button class="icon-btn" id="btn-star-project" aria-label="Destacar proyecto activo" title="Destacar / quitar de destacados">☆</button>
+      </div>
+
+      <nav class="sidebar-scroll">
+        <div class="side-group">
+          <button class="side-item" data-view="dashboard"><span class="si-ico" aria-hidden="true">🏠</span> Inicio (Mi Perfil)</button>
+        </div>
+
+        <!-- Destacados y Recientes (Divulgación Progresiva) -->
+        <div class="side-group" id="group-starred">
+          <button class="side-group-btn" aria-expanded="true"><span>★ Destacados</span><span class="grp-chev">▾</span></button>
+          <div class="side-group-items" id="sidebar-starred-list"></div>
+        </div>
+
+        <div class="side-group" id="group-recent">
+          <button class="side-group-btn" aria-expanded="true"><span>🕘 Recientes</span><span class="grp-chev">▾</span></button>
+          <div class="side-group-items" id="sidebar-recent-list"></div>
+        </div>
+
+        <div class="side-group side-group-divider">
+          <button class="side-group-btn" aria-expanded="true"><span>PLANIFICACIÓN</span><span class="grp-chev">▾</span></button>
+          <div class="side-group-items">
+            <button class="side-item" data-view="summary"><span class="si-ico" aria-hidden="true">📊</span> Resumen</button>
+            <button class="side-item" data-view="timeline"><span class="si-ico" aria-hidden="true">📅</span> Cronograma (Gantt)</button>
+            <button class="side-item" data-view="backlog"><span class="si-ico" aria-hidden="true">📋</span> Backlog y Sprints</button>
+            <button class="side-item" data-view="m2"><span class="si-ico" aria-hidden="true">📐</span> Alcance, Requisitos y RTM</button>
+            <button class="side-item" data-view="costs"><span class="si-ico" aria-hidden="true">💰</span> Costes, Riesgos y Planes</button>
+          </div>
+        </div>
+
+        <div class="side-group">
+          <button class="side-group-btn" aria-expanded="true"><span>EJECUCIÓN Y CONTROL</span><span class="grp-chev">▾</span></button>
+          <div class="side-group-items">
+            <button class="side-item" data-view="board"><span class="si-ico" aria-hidden="true">📌</span> Tablero (Kanban WIP)</button>
+            <button class="side-item" data-view="list"><span class="si-ico" aria-hidden="true">📑</span> Lista y Acciones en Lote</button>
+            <button class="side-item" data-view="changes"><span class="si-ico" aria-hidden="true">🛡️</span> Control de Cambios</button>
+          </div>
+        </div>
+
+        <div class="side-group">
+          <button class="side-group-btn" aria-expanded="true"><span>ENTREGA Y CIERRE (M5)</span><span class="grp-chev">▾</span></button>
+          <div class="side-group-items">
+            <button class="side-item" data-view="uat"><span class="si-ico" aria-hidden="true">🧪</span> Pruebas UAT (6 Pasos)</button>
+            <button class="side-item" data-view="releases"><span class="si-ico" aria-hidden="true">🚀</span> Lanzamiento, Handoff y Acta</button>
+          </div>
+        </div>
+
+        <div class="side-group side-group-divider">
+          <button class="side-group-btn" aria-expanded="true"><span>CARTERA Y GOBERNANZA</span><span class="grp-chev">▾</span></button>
+          <div class="side-group-items">
+            <button class="side-item" data-view="intake"><span class="si-ico" aria-hidden="true">📥</span> Módulo 1 · Admisión</button>
+            <button class="side-item" data-view="capacity"><span class="si-ico" aria-hidden="true">🗓️</span> Capacidad Equipo</button>
+            <button class="side-item" data-view="settings"><span class="si-ico" aria-hidden="true">⚙️</span> Configuración</button>
+          </div>
+        </div>
+      </nav>
+
+      <div class="sidebar-bottom-card">
+        <div id="sidebar-gate-mini" class="gate-mini-status">Cargando estado...</div>
+      </div>
+    </aside>
+
+    <!-- Espacio Principal de Trabajo -->
+    <main class="jira-main" role="main">
+      <div class="workspace-breadcrumb-bar" id="workspace-header">
+        <div class="breadcrumb-left">
+          <div id="breadcrumbs" class="breadcrumbs">Proyectos / Inicio</div>
+          <div class="title-row">
+            <h1 id="page-title" class="workspace-title">Inicio</h1>
+            <div id="header-badges" class="flex"></div>
+          </div>
+        </div>
+        <div id="workspace-actions" class="workspace-actions"></div>
+      </div>
+
+      <div id="project-gate-strip" class="gate-strip hidden" role="region" aria-label="Control de puerta de revisión"></div>
+
+      <section id="view-root" class="workspace-canvas"></section>
+    </main>
+  </div>
+
+  <!-- Slide-Over Detail Drawer estilo Jira Issue View -->
+  <div id="drawer-backdrop" class="drawer-backdrop hidden"></div>
+  <aside id="issue-drawer" class="issue-drawer hidden" role="dialog" aria-modal="true" aria-label="Detalle de incidencia">
+    <div class="drawer-header">
+      <div class="flex">
+        <span id="drawer-key" class="issue-key-pill">PRJ-T1</span>
+        <span id="drawer-type-badge" class="badge badge-blue">Tarea</span>
+      </div>
+      <button class="icon-btn" id="drawer-close" aria-label="Cerrar panel de detalle" title="Cerrar (Esc)">✕</button>
+    </div>
+    <div id="drawer-content" class="drawer-content"></div>
+  </aside>
+
+  <!-- Modal Universal -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-header">
+        <h3 id="modal-title">Crear</h3>
+        <button class="icon-btn" id="modal-close" aria-label="Cerrar ventana modal">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Puerta de Autenticación Corporativa (Activa automáticamente cuando APP_ENV=production) -->
+  <div id="login-gate" class="modal-backdrop hidden" style="z-index:2000;background:rgba(9,30,66,0.72);">
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="login-gate-title" style="max-width:420px;">
+      <div class="modal-header">
+        <div>
+          <h3 id="login-gate-title">Acceso Corporativo · ProyectIntake</h3>
+          <div class="muted" style="font-size:12px;">Modo Producción Endurecido (Bearer Auth · PBKDF2-SHA256)</div>
+        </div>
+      </div>
+      <div class="modal-body">
+        <form id="login-gate-form">
+          <div class="form-group mb-12">
+            <label for="login-email">Correo corporativo</label>
+            <input id="login-email" type="email" name="email" required autocomplete="username" placeholder="usuario@empresa.local" />
+          </div>
+          <div class="form-group mb-12">
+            <label for="login-password">Contraseña</label>
+            <input id="login-password" type="password" name="password" required autocomplete="current-password" placeholder="••••••••" />
+          </div>
+          <div id="login-gate-error" class="banner banner-danger hidden" style="font-size:12px;"></div>
+          <button type="submit" class="btn btn-primary" style="width:100%;">Iniciar sesión</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>

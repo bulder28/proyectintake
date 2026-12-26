@@ -1,0 +1,241 @@
+// Jira-style Slide-Over Issue Detail Drawer (editar tarea, estado, fechas, sprint, RTM y timesheets)
+
+import { apiFetch } from './api.js';
+import { escapeHtml, getInitials, showToast, state } from './app.js';
+
+const STATUS_OPTS = [
+  ['BACKLOG', 'BACKLOG', 'badge-gray'],
+  ['READY', 'LISTO', 'badge-blue'],
+  ['IN_PROGRESS', 'EN CURSO', 'badge-blue'],
+  ['CODE_REVIEW', 'CODE REVIEW', 'badge-purple'],
+  ['QA_INTERNAL', 'QA INTERNO', 'badge-amber'],
+  ['DONE', 'HECHO', 'badge-green'],
+  ['BLOCKED', 'BLOQUEADA', 'badge-red'],
+];
+
+export function closeDrawer() {
+  document.getElementById('drawer-backdrop').classList.add('hidden');
+  document.getElementById('issue-drawer').classList.add('hidden');
+}
+
+export async function openTaskDrawer(projectId, taskId, onUpdated) {
+  const [overview, exec, plan] = await Promise.all([
+    apiFetch(`/api/projects/${projectId}/overview`),
+    apiFetch(`/api/projects/${projectId}/execution`),
+    apiFetch(`/api/projects/${projectId}/planning`),
+  ]);
+
+  const task = exec.tasks.find((t) => t.id === Number(taskId));
+  if (!task) {
+    showToast('Tarea no encontrada', 'error');
+    return;
+  }
+
+  const isDev = state.currentUser?.role === 'INTERNAL_DEVELOPER';
+  const taskLogs = exec.timesheets.filter((ts) => ts.task_id === task.id);
+  const pct = task.estimated_hours > 0 ? Math.min(Math.round((task.actual_hours / task.estimated_hours) * 100), 100) : 0;
+  const today = new Date().toISOString().slice(0, 10);
+
+  document.getElementById('drawer-key').textContent = `${overview.project_code}-T${task.id}`;
+  document.getElementById('drawer-type-badge').textContent = task.is_critical_bugfix
+    ? '🐞 Bugfix Crítico'
+    : task.change_request_id
+    ? '🛡️ Solicitud Cambio'
+    : '✅ Tarea EDT';
+
+  const body = document.getElementById('drawer-content');
+  body.innerHTML = `
+    <form id="drawer-task-form">
+      <div class="form-group">
+        <label>Resumen / Título de la incidencia</label>
+        <input type="text" name="title" value="${escapeHtml(task.title)}" ${!isDev ? 'disabled' : ''} required />
+      </div>
+      <div class="form-group">
+        <label>Descripción técnica</label>
+        <textarea name="description" ${!isDev ? 'disabled' : ''}>${escapeHtml(task.description || '')}</textarea>
+      </div>
+
+      <div class="card mb-12" style="background:var(--bg-subtle);padding:12px;">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Estado</label>
+            <select name="kanban_status" ${!isDev ? 'disabled' : ''}>
+              ${STATUS_OPTS.map(([k, lbl]) => `<option value="${k}" ${task.kanban_status === k ? 'selected' : ''}>${lbl}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Fase SDLC</label>
+            <select name="sdlc_phase" ${!isDev ? 'disabled' : ''}>
+              ${['PLANNING', 'ANALYSIS', 'DESIGN', 'CODING', 'TESTING', 'DEPLOYMENT', 'MAINTENANCE']
+                .map((ph) => `<option value="${ph}" ${task.sdlc_phase === ph ? 'selected' : ''}>${ph}</option>`)
+                .join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Fecha inicio</label>
+            <input type="date" name="start_date" value="${task.start_date}" ${!isDev ? 'disabled' : ''} />
+          </div>
+          <div class="form-group">
+            <label>Fecha vencimiento</label>
+            <input type="date" name="end_date" value="${task.end_date}" ${!isDev ? 'disabled' : ''} />
+          </div>
+          <div class="form-group">
+            <label>Estimación original (horas)</label>
+            <input type="number" step="0.5" min="0.5" name="estimated_hours" value="${task.estimated_hours}" ${!isDev ? 'disabled' : ''} />
+          </div>
+          <div class="form-group">
+            <label>Sprint asignado</label>
+            <select name="sprint_id" ${!isDev ? 'disabled' : ''}>
+              <option value="">(Backlog sin Sprint)</option>
+              ${exec.sprints.map((s) => `<option value="${s.id}" ${task.sprint_id === s.id ? 'selected' : ''}>Sprint #${s.sprint_number}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div class="flex-between mt-8">
+          <div class="flex">
+            <span class="avatar avatar-sm avatar-blue">${getInitials(task.assignee_name)}</span>
+            <span class="muted">Responsable: <strong>${escapeHtml(task.assignee_name)}</strong></span>
+          </div>
+          ${isDev ? '<button type="submit" class="btn btn-primary btn-sm">Guardar Cambios</button>' : '<span class="muted">Modo lectura (cambia a Desarrollador para editar)</span>'}
+        </div>
+      </div>
+    </form>
+
+    <!-- Trazabilidad RTM y Sincronización Bidireccional Jira / Trello -->
+    <div class="card mb-12" style="padding:12px;">
+      <div style="font-size:12px;font-weight:700;color:var(--text-sub);margin-bottom:6px;">TRAZABILIDAD RTM Y SINCRONIZACIÓN EXTERNA</div>
+      <div class="flex mb-12">
+        ${
+          task.rtm_requirements.length
+            ? task.rtm_requirements.map((rc) => `<span class="badge badge-purple">🔗 ${escapeHtml(rc)}</span>`).join('')
+            : '<span class="muted">Sin requisitos RTM enlazados</span>'
+        }
+        ${task.change_request_id ? `<span class="badge badge-amber">🛡️ Autorizada vía CR #${task.change_request_id}</span>` : ''}
+      </div>
+      <div class="flex-between" style="border-top:1px solid var(--border);padding-top:10px;">
+        <div class="flex">
+          ${task.external_jira_key ? `<span class="badge badge-blue">Jira: ${escapeHtml(task.external_jira_key)}</span>` : '<span class="muted">Jira: sin vincular</span>'}
+          ${task.external_trello_card_id ? `<span class="badge badge-purple">Trello: ${escapeHtml(task.external_trello_card_id.slice(0, 10))}…</span>` : '<span class="muted">Trello: sin vincular</span>'}
+        </div>
+        ${
+          ['INTERNAL_DEVELOPER', 'PMO_EXECUTIVE'].includes(state.currentUser?.role)
+            ? `<div class="flex">
+                <button type="button" class="btn btn-outline btn-sm" id="btn-sync-jira">↻ Jira v3</button>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-sync-trello">↻ Trello v1</button>
+              </div>`
+            : ''
+        }
+      </div>
+    </div>
+
+    <!-- Seguimiento de Tiempo (Time Tracking estilo Jira) -->
+    <div class="card mb-12" style="padding:12px;">
+      <div class="flex-between mb-12">
+        <strong style="font-size:12.5px;">⏱️ Seguimiento de Tiempo</strong>
+        <span class="muted"><strong>${task.actual_hours}h</strong> registradas de <strong>${task.estimated_hours}h</strong> (${pct}%)</span>
+      </div>
+      <div class="progress-track mb-12">
+        <div class="progress-fill ${task.actual_hours > task.estimated_hours ? 'danger' : 'ok'}" style="width:${pct}%"></div>
+      </div>
+      ${
+        isDev
+          ? `<form id="drawer-ts-form" class="flex" style="margin-bottom:10px;">
+              <input type="date" name="work_date" value="${today}" style="width:130px;" required />
+              <input type="number" step="0.5" min="0.5" max="24" name="hours" value="2" style="width:72px;" required />
+              <input type="text" name="notes" placeholder="¿Qué avanzaste?" style="flex:1;" />
+              <button type="submit" class="btn btn-ghost btn-sm">+ Registrar</button>
+            </form>`
+          : ''
+      }
+      <div>
+        ${
+          taskLogs.length
+            ? taskLogs
+                .map(
+                  (l) => `<div class="flex-between" style="padding:4px 0;border-top:1px solid var(--border);font-size:12px;">
+                    <span>${l.work_date} · ${escapeHtml(l.notes || 'Trabajo registrado')}</span>
+                    <strong>${l.hours}h</strong>
+                  </div>`
+                )
+                .join('')
+            : '<div class="muted">Sin registros de tiempo en esta tarea.</div>'
+        }
+      </div>
+    </div>
+  `;
+
+  document.getElementById('drawer-backdrop').classList.remove('hidden');
+  document.getElementById('issue-drawer').classList.remove('hidden');
+
+  body.querySelector('#drawer-task-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const sp = fd.get('sprint_id');
+    try {
+      await apiFetch(`/api/projects/${projectId}/execution/tasks/${task.id}`, {
+        method: 'PATCH',
+        body: {
+          title: fd.get('title'),
+          description: fd.get('description'),
+          kanban_status: fd.get('kanban_status'),
+          sdlc_phase: fd.get('sdlc_phase'),
+          start_date: fd.get('start_date'),
+          end_date: fd.get('end_date'),
+          estimated_hours: Number(fd.get('estimated_hours')),
+          sprint_id: sp ? Number(sp) : null,
+        },
+      });
+      showToast(`${overview.project_code}-T${task.id} actualizada (capacidad verificada)`, 'success');
+      if (onUpdated) await onUpdated();
+      await openTaskDrawer(projectId, taskId, onUpdated);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  body.querySelector('#btn-sync-jira')?.addEventListener('click', async () => {
+    try {
+      const res = await apiFetch(`/api/integrations/tasks/${task.id}/sync/jira`, { method: 'POST' });
+      showToast(`Jira (${res.sync_status}): ${res.external_jira_key} — ${res.detail}`, 'success');
+      if (onUpdated) await onUpdated();
+      await openTaskDrawer(projectId, taskId, onUpdated);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  body.querySelector('#btn-sync-trello')?.addEventListener('click', async () => {
+    try {
+      const res = await apiFetch(`/api/integrations/tasks/${task.id}/sync/trello`, { method: 'POST' });
+      showToast(`Trello (${res.sync_status}): lista ${res.target_list_id} — ${res.detail}`, 'success');
+      if (onUpdated) await onUpdated();
+      await openTaskDrawer(projectId, taskId, onUpdated);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  body.querySelector('#drawer-ts-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      const res = await apiFetch(`/api/projects/${projectId}/execution/timesheets`, {
+        method: 'POST',
+        body: {
+          task_id: task.id,
+          work_date: fd.get('work_date'),
+          hours: Number(fd.get('hours')),
+          notes: fd.get('notes'),
+        },
+      });
+      showToast(
+        res.alerts_triggered?.length ? `Tiempo registrado. ⚠️ ${res.alerts_triggered[0]}` : 'Horas registradas en la incidencia',
+        res.alerts_triggered?.length ? 'error' : 'success'
+      );
+      if (onUpdated) await onUpdated();
+      await openTaskDrawer(projectId, taskId, onUpdated);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+}

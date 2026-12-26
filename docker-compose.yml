@@ -1,0 +1,65 @@
+# Despliegue On-Premise Endurecido (IaC) para VM en Red Local
+# Uso:
+#   cp .env.example .env   # Configure APP_SECRET_KEY (min 32 chars) y CORS_ORIGINS
+#   docker compose up -d --build
+
+services:
+  proyectintake:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: proyectintake-app
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      APP_ENV: "production"
+      ALLOW_DEMO_IMPERSONATION: "false"
+      DATABASE_URL: "sqlite:////data/proyectintake.db"
+    # No exponer el puerto 8000 al host: solo accesible desde la red interna hacia Caddy TLS
+    expose:
+      - "8000"
+    volumes:
+      - proyectintake_data:/data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:size=64M,noexec,nosuid
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 512M
+    networks:
+      - internal_net
+
+  caddy:
+    image: caddy:2.8-alpine
+    container_name: proyectintake-tls-proxy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      proyectintake:
+        condition: service_healthy
+    networks:
+      - internal_net
+
+volumes:
+  proyectintake_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  internal_net:
+    driver: bridge

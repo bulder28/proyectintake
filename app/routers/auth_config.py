@@ -1,0 +1,389 @@
+"""Autenticación, catálogo de roles/usuarios, dashboard de cartera, capacidad consolidada y configuración."""
+
+from __future__ import annotations
+
+import json
+import os
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.auth import (
+    SECRET_KEY,
+    create_access_token,
+    get_current_user,
+    hash_password,
+    is_demo_impersonation_allowed,
+    log_audit,
+    require_roles,
+    verify_password,
+)
+from app.database import get_db
+from app.integrations import get_config_value, set_config_value
+from app.models import (
+    AuditLog,
+    Department,
+    IntegrationOutbox,
+    Project,
+    ProjectIntake,
+    SystemAlert,
+    SystemConfig,
+    TimesheetEntry,
+    User,
+)
+from app.rules import compute_developer_weekly_load, evaluate_project_next_gate
+
+router = APIRouter(prefix="/api", tags=["Auth, Dashboard y Configuración"])
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str
+    new_password: str = Field(..., min_length=8)
+
+
+class ConfigUpdateRequest(BaseModel):
+    updates: dict[str, Any]
+
+
+@router.get("/security/mode")
+def get_auth_mode():
+    """Indica al frontend si el servidor opera en modo demo o producción endurecida (sin exponer usuarios)."""
+    return {
+        "app_env": os.getenv("APP_ENV", "demo").strip().lower(),
+        "demo_impersonation_allowed": is_demo_impersonation_allowed(),
+    }
+
+
+@router.get("/security/posture")
+def get_security_posture(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Panel de auditoría de postura de seguridad on-premise."""
+    require_roles(user, ["PMO_EXECUTIVE", "INTERNAL_DEVELOPER"], "consultar la postura de seguridad del entorno")
+    env = os.getenv("APP_ENV", "demo").strip().lower()
+    secret_now = os.getenv("APP_SECRET_KEY", SECRET_KEY)
+    integ = get_config_value(db, "integrations_settings", {})
+    return {
+        "app_env": env,
+        "demo_impersonation_disabled": not is_demo_impersonation_allowed(),
+        "custom_secret_key_set": secret_now != "proyectintake-local-dev-secret-key-2026" and len(secret_now) >= 32,
+        "password_hashing": "PBKDF2-HMAC-SHA256 (310,000 iteraciones + salt aleatorio)",
+        "cors_restricted": os.getenv("CORS_ORIGINS", "http://127.0.0.1:8000,http://localhost:8000") != "*",
+        "security_headers_enabled": True,
+        "jira_webhook_secret_configured": bool(integ.get("jira_webhook_secret")),
+        "trello_hmac_secret_configured": bool(integ.get("trello_api_secret")),
+        "cicd_ingest_token_configured": bool(integ.get("cicd_ingest_token")),
+        "db_url_type": "postgresql" if os.getenv("DATABASE_URL", "sqlite").startswith("postgres") else "sqlite",
+    }
+
+
+@router.get("/demo-users")
+def list_demo_users(db: Session = Depends(get_db)):
+    """Lista usuarios en modo demo. En APP_ENV=production queda bloqueado (HTTP 403)."""
+    if not is_demo_impersonation_allowed():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Listado de usuarios demo deshabilitado en modo producción. Use /api/auth/login.",
+        )
+    users = db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.id)).all()
+    depts = {d.id: d.name for d in db.scalars(select(Department)).all()}
+    return [
+        {
+            "id": u.id,
+            "email": u.email,
+            "full_name": u.full_name,
+            "role": u.role,
+            "department_id": u.department_id,
+            "department_name": depts.get(u.department_id, ""),
+            "hourly_internal_rate": u.hourly_internal_rate,
+            "weekly_capacity_hours": u.weekly_capacity_hours,
+        }
+        for u in users
+    ]
+
+
+@router.post("/auth/login")
+def login(payload: LoginRequest, db: Session = Depends(get_db)):
+    user = db.scalar(select(User).where(User.email == payload.email.strip().lower()))
+    if not user or not user.is_active or not verify_password(payload.password, user.password_hash):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Credenciales inválidas")
+    # Actualización transparente de hash heredado a PBKDF2-HMAC-SHA256 al iniciar sesión
+    if not user.password_hash.startswith("pbkdf2_sha256$"):
+        user.password_hash = hash_password(payload.password)
+    log_audit(db, entity_type="USER", entity_id=user.id, action="USER_LOGIN", actor_id=user.id)
+    db.commit()
+    token = create_access_token(user)
+    dept = db.get(Department, user.department_id) if user.department_id else None
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "user": {
+            "id": user.id,
+            "email": user.email,
+            "full_name": user.full_name,
+            "role": user.role,
+            "department_id": user.department_id,
+            "department_name": dept.name if dept else "",
+        },
+    }
+
+
+@router.post("/auth/change-password")
+def change_password(
+    payload: PasswordChangeRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_password(payload.current_password, user.password_hash):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="La contraseña actual es incorrecta.")
+    user.password_hash = hash_password(payload.new_password)
+    log_audit(db, entity_type="USER", entity_id=user.id, action="PASSWORD_ROTATED", actor_id=user.id)
+    db.commit()
+    return {"status": "password_updated"}
+
+
+@router.get("/auth/me")
+def me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    dept = db.get(Department, user.department_id) if user.department_id else None
+    return {
+        "id": user.id,
+        "email": user.email,
+        "full_name": user.full_name,
+        "role": user.role,
+        "department_id": user.department_id,
+        "department_name": dept.name if dept else "",
+        "hourly_internal_rate": user.hourly_internal_rate,
+        "weekly_capacity_hours": user.weekly_capacity_hours,
+    }
+
+
+@router.get("/departments")
+def list_departments(db: Session = Depends(get_db)):
+    depts = db.scalars(select(Department).order_by(Department.name)).all()
+    return [{"id": d.id, "code": d.code, "name": d.name, "cost_center": d.cost_center} for d in depts]
+
+
+@router.get("/dashboard")
+def get_dashboard(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    intakes = db.scalars(select(ProjectIntake).order_by(ProjectIntake.created_at.desc())).all()
+    projects = db.scalars(select(Project).order_by(Project.portfolio_priority_rank, Project.id)).all()
+    depts = {d.id: d.name for d in db.scalars(select(Department)).all()}
+    users = {u.id: u.full_name for u in db.scalars(select(User)).all()}
+    alerts = db.scalars(
+        select(SystemAlert).where(SystemAlert.is_resolved.is_(False)).order_by(SystemAlert.created_at.desc())
+    ).all()
+
+    hours_by_project = dict(
+        db.execute(
+            select(TimesheetEntry.project_id, func.coalesce(func.sum(TimesheetEntry.hours), 0.0)).group_by(
+                TimesheetEntry.project_id
+            )
+        ).all()
+    )
+
+    project_rows = []
+    for p in projects:
+        actual_h = round(float(hours_by_project.get(p.id, 0.0)), 2)
+        deviation_pct = round(((actual_h - p.baseline_hours) / p.baseline_hours) * 100, 1) if p.baseline_hours > 0 else 0.0
+        gate = evaluate_project_next_gate(db, p)
+        project_rows.append(
+            {
+                "id": p.id,
+                "project_code": p.project_code,
+                "title": p.title,
+                "department_name": depts.get(p.department_id, ""),
+                "business_owner": users.get(p.business_owner_id, ""),
+                "assigned_developer": users.get(p.assigned_developer_id, "") if p.assigned_developer_id else "Sin asignar",
+                "flow_track": p.flow_track,
+                "portfolio_priority_rank": p.portfolio_priority_rank,
+                "lifecycle_phase": p.lifecycle_phase,
+                "delivery_methodology": p.delivery_methodology,
+                "baseline_hours": p.baseline_hours,
+                "actual_hours": actual_h,
+                "deviation_pct": deviation_pct,
+                "baseline_cost": p.baseline_cost,
+                "target_go_live_date": str(p.target_go_live_date) if p.target_go_live_date else None,
+                "next_gate": gate,
+            }
+        )
+
+    pending_intake_count = sum(
+        1 for i in intakes if i.status in ("DRAFT_PRELIMINARY", "FIRST_REVIEW", "RETURNED_FOR_CORRECTION", "SECOND_REVIEW", "EXECUTIVE_APPROVAL")
+    )
+    phase_counts: dict[str, int] = {}
+    for p in projects:
+        phase_counts[p.lifecycle_phase] = phase_counts.get(p.lifecycle_phase, 0) + 1
+
+    devs = db.scalars(select(User).where(User.role == "INTERNAL_DEVELOPER")).all()
+    dev_loads = [compute_developer_weekly_load(db, d.id) for d in devs]
+
+    return {
+        "kpis": {
+            "total_intakes": len(intakes),
+            "pending_intakes": pending_intake_count,
+            "active_projects": sum(1 for p in projects if p.lifecycle_phase not in ("CLOSED", "CANCELLED")),
+            "closed_projects": sum(1 for p in projects if p.lifecycle_phase == "CLOSED"),
+            "open_alerts": len(alerts),
+            "fast_track_count": sum(1 for p in projects if p.flow_track == "FAST_TRACK"),
+            "full_flow_count": sum(1 for p in projects if p.flow_track == "FULL_FLOW"),
+        },
+        "phase_counts": phase_counts,
+        "projects": project_rows,
+        "alerts": [
+            {
+                "id": a.id,
+                "project_id": a.project_id,
+                "alert_type": a.alert_type,
+                "severity": a.severity,
+                "message": a.message,
+                "created_at": a.created_at.isoformat(),
+            }
+            for a in alerts
+        ],
+        "developer_capacity": dev_loads,
+    }
+
+
+@router.get("/capacity")
+def get_consolidated_capacity(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    devs = db.scalars(select(User).where(User.role == "INTERNAL_DEVELOPER")).all()
+    return {"developers": [compute_developer_weekly_load(db, d.id) for d in devs]}
+
+
+@router.get("/config")
+def get_system_config(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    rows = db.scalars(select(SystemConfig).order_by(SystemConfig.key)).all()
+    result = {}
+    for r in rows:
+        try:
+            val = json.loads(r.value_json)
+        except json.JSONDecodeError:
+            val = r.value_json
+        result[r.key] = {"value": val, "description": r.description, "updated_at": r.updated_at.isoformat()}
+    return result
+
+
+@router.put("/config")
+def update_system_config(
+    payload: ConfigUpdateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    require_roles(user, ["PMO_EXECUTIVE", "INTERNAL_DEVELOPER"], "modificar umbrales y configuración del sistema")
+    for key, val in payload.updates.items():
+        set_config_value(db, key, val)
+    db.commit()
+    return {"status": "ok", "updated_keys": list(payload.updates.keys())}
+
+
+@router.get("/integrations/outbox")
+def list_integration_outbox(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    rows = db.scalars(select(IntegrationOutbox).order_by(IntegrationOutbox.created_at.desc()).limit(100)).all()
+    return [
+        {
+            "id": r.id,
+            "channel": r.channel,
+            "event_type": r.event_type,
+            "recipient_or_target": r.recipient_or_target,
+            "subject": r.subject,
+            "payload": json.loads(r.payload_json or "{}"),
+            "status": r.status,
+            "response_detail": r.response_detail,
+            "project_id": r.project_id,
+            "created_at": r.created_at.isoformat(),
+        }
+        for r in rows
+    ]
+
+
+@router.get("/audit-logs")
+def list_audit_logs(project_id: int | None = None, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    stmt = select(AuditLog).order_by(AuditLog.created_at.desc()).limit(100)
+    if project_id is not None:
+        stmt = stmt.where(AuditLog.project_id == project_id)
+    rows = db.scalars(stmt).all()
+    users = {u.id: u.full_name for u in db.scalars(select(User)).all()}
+    return [
+        {
+            "id": r.id,
+            "entity_type": r.entity_type,
+            "entity_id": r.entity_id,
+            "project_id": r.project_id,
+            "action": r.action,
+            "actor_name": users.get(r.actor_id, "Sistema"),
+            "previous_state": r.previous_state,
+            "new_state": r.new_state,
+            "metadata": json.loads(r.metadata_json or "{}"),
+            "created_at": r.created_at.isoformat(),
+        }
+        for r in rows
+    ]
+
+
+@router.get("/search")
+def global_search(q: str = "", user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Búsqueda global instantánea estilo Jira (proyectos, tareas, requisitos, solicitudes e incidencias CR)."""
+    term = q.strip().lower()
+    if len(term) < 2:
+        return {"projects": [], "tasks": [], "requirements": [], "intakes": [], "change_requests": []}
+
+    from app.models import ChangeRequest, Requirement, WbsTask
+
+    projects = [
+        {"id": p.id, "code": p.project_code, "title": p.title, "phase": p.lifecycle_phase}
+        for p in db.scalars(select(Project)).all()
+        if term in p.project_code.lower() or term in p.title.lower()
+    ][:8]
+
+    proj_map = {p.id: p.project_code for p in db.scalars(select(Project)).all()}
+
+    tasks = [
+        {
+            "id": t.id,
+            "project_id": t.project_id,
+            "key": f"{proj_map.get(t.project_id, 'PRJ')}-T{t.id}",
+            "title": t.title,
+            "status": t.kanban_status,
+            "phase": t.sdlc_phase,
+        }
+        for t in db.scalars(select(WbsTask)).all()
+        if term in t.title.lower() or term in (t.description or "").lower() or term in f"t{t.id}"
+    ][:10]
+
+    reqs = [
+        {
+            "id": r.id,
+            "project_id": r.project_id,
+            "code": r.req_code,
+            "title": r.title,
+            "priority": r.moscow_priority,
+        }
+        for r in db.scalars(select(Requirement)).all()
+        if term in r.req_code.lower() or term in r.title.lower() or term in r.description.lower()
+    ][:10]
+
+    intakes = [
+        {"id": i.id, "title": i.title, "status": i.status}
+        for i in db.scalars(select(ProjectIntake)).all()
+        if term in i.title.lower() or term in i.problem_description.lower()
+    ][:8]
+
+    crs = [
+        {"id": c.id, "project_id": c.project_id, "code": c.cr_code, "title": c.title, "status": c.status}
+        for c in db.scalars(select(ChangeRequest)).all()
+        if term in c.cr_code.lower() or term in c.title.lower()
+    ][:8]
+
+    return {
+        "projects": projects,
+        "tasks": tasks,
+        "requirements": reqs,
+        "intakes": intakes,
+        "change_requests": crs,
+    }
