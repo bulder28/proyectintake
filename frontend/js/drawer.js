@@ -38,7 +38,7 @@ export async function openTaskDrawer(projectId, taskId, onUpdated) {
     return;
   }
 
-  const isDev = state.currentUser?.role === 'INTERNAL_DEVELOPER';
+  const isDev = ['INTERNAL_DEVELOPER', 'PMO_EXECUTIVE'].includes(state.currentUser?.role);
   const taskLogs = exec.timesheets.filter((ts) => ts.task_id === task.id);
   const pct = task.estimated_hours > 0 ? Math.min(Math.round((task.actual_hours / task.estimated_hours) * 100), 100) : 0;
   const today = new Date().toISOString().slice(0, 10);
@@ -103,7 +103,14 @@ export async function openTaskDrawer(projectId, taskId, onUpdated) {
             <span class="avatar avatar-sm avatar-blue">${getInitials(task.assignee_name)}</span>
             <span class="muted">Responsable: <strong>${escapeHtml(task.assignee_name)}</strong></span>
           </div>
-          ${isDev ? '<button type="submit" class="btn btn-primary btn-sm">Guardar Cambios</button>' : '<span class="muted">Modo lectura (cambia a Desarrollador para editar)</span>'}
+          ${
+            isDev
+              ? `<div class="flex" style="gap:6px;">
+                   <button type="button" class="btn btn-outline btn-sm" id="btn-drawer-delete-task" style="color:#E30613;border-color:#E30613;">🗑️ Eliminar</button>
+                   <button type="submit" class="btn btn-primary btn-sm">Guardar Cambios</button>
+                 </div>`
+              : '<span class="muted">Modo lectura (cambia a Desarrollador o PMO para editar)</span>'
+          }
         </div>
       </div>
     </form>
@@ -267,6 +274,18 @@ export async function openTaskDrawer(projectId, taskId, onUpdated) {
 
   document.getElementById('drawer-backdrop').classList.remove('hidden');
   document.getElementById('issue-drawer').classList.remove('hidden');
+
+  body.querySelector('#btn-drawer-delete-task')?.addEventListener('click', async () => {
+    if (!confirm(`¿Eliminar permanentemente la tarea ${overview.project_code}-T${task.id} ("${task.title}")?`)) return;
+    try {
+      await apiFetch(`/api/projects/${projectId}/execution/tasks/${task.id}`, { method: 'DELETE' });
+      closeDrawer();
+      showToast(`Tarea ${overview.project_code}-T${task.id} eliminada`, 'success');
+      if (onUpdated) onUpdated();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
 
   body.querySelector('#drawer-task-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();

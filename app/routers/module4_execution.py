@@ -508,6 +508,47 @@ def update_task_details(
     }
 
 
+@router.delete("/tasks/{task_id}")
+def delete_wbs_task(
+    project_id: int,
+    task_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Elimina una tarea EDT y sus vínculos dependientes (dependencias, timesheets, enlaces RTM)."""
+    require_roles(user, ["INTERNAL_DEVELOPER", "PMO_EXECUTIVE"], "eliminar tareas del proyecto")
+    proj = _get_proj(db, project_id)
+    task = db.get(WbsTask, task_id)
+    if not task or task.project_id != proj.id:
+        raise HTTPException(status_code=404, detail="Tarea no encontrada")
+
+    title_snap = task.title
+    # Limpiar vínculos manuales antes de borrar la tarea
+    for dep in db.scalars(
+        select(TaskDependency).where((TaskDependency.predecessor_task_id == task.id) | (TaskDependency.successor_task_id == task.id))
+    ).all():
+        db.delete(dep)
+    for lk in db.scalars(
+        select(RtmLink).where(RtmLink.project_id == proj.id, RtmLink.target_type == "WBS_TASK", RtmLink.target_id == task.id)
+    ).all():
+        db.delete(lk)
+    for ts in db.scalars(select(TimesheetEntry).where(TimesheetEntry.task_id == task.id)).all():
+        db.delete(ts)
+
+    db.delete(task)
+    log_audit(
+        db,
+        entity_type="WBS_TASK",
+        entity_id=task_id,
+        project_id=proj.id,
+        action="TASK_DELETED",
+        actor_id=user.id,
+        metadata={"title": title_snap},
+    )
+    db.commit()
+    return {"status": "deleted", "id": task_id}
+
+
 @router.post("/sprints", status_code=status.HTTP_201_CREATED)
 def create_sprint(
     project_id: int,
