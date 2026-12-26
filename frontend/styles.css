@@ -2332,3 +2332,200 @@ textarea { min-height: 70px; resize: vertical; }
   font-size: 11px;
   color: var(--color-text-muted);
 }
+
+/* ==================== MEJORA 1: LISTA PRO TIPO EXCEL (INLINE EDITING) ==================== */
+.xl-table-wrap {
+  overflow-x: auto;
+}
+.xl-grid {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.xl-grid thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-subtle);
+  border-bottom: 2px solid var(--color-border-strong);
+  border-right: 1px solid var(--color-border);
+  padding: 8px 8px;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.45px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.xl-th-sort {
+  cursor: pointer;
+  user-select: none;
+}
+.xl-th-sort:hover {
+  color: #E30613;
+  background: var(--color-primary-soft);
+}
+.xl-grid tbody td {
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--color-border);
+  border-right: 1px solid var(--color-border);
+  vertical-align: middle;
+}
+.xl-grid tbody tr.xl-row:hover {
+  background: rgba(227, 6, 19, 0.03);
+}
+.xl-td-center { text-align: center; }
+.xl-td-num { text-align: right; }
+.xl-td-key { white-space: nowrap; }
+.xl-key-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: transparent;
+  border: 0;
+  padding: 2px 4px;
+  cursor: pointer;
+  color: inherit;
+  text-align: left;
+}
+.xl-key-btn:hover .issue-key {
+  color: #E30613;
+  text-decoration: underline;
+}
+.xl-open-ico {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  opacity: 0.7;
+}
+.xl-key-btn:hover .xl-open-ico {
+  color: #E30613;
+  opacity: 1;
+}
+.xl-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.xl-cell-input,
+.xl-cell-select,
+.xl-date-input,
+.xl-num-input {
+  width: 100%;
+  background: transparent;
+  border: 1px solid transparent;
+  padding: 5px 6px;
+  font-size: 12.5px;
+  color: var(--color-text-primary);
+  font-family: inherit;
+  transition: border-color 0.12s, background-color 0.12s;
+}
+.xl-cell-input:hover,
+.xl-cell-select:hover,
+.xl-date-input:hover,
+.xl-num-input:hover {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface);
+}
+.xl-cell-input:focus,
+.xl-cell-select:focus,
+.xl-date-input:focus,
+.xl-num-input:focus {
+  outline: none;
+  border-color: #E30613;
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px #E30613;
+}
+.xl-cell-input {
+  font-weight: 600;
+}
+.xl-num-input {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.xl-date-input {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  padding: 4px 4px;
+}
+.xl-cell-select {
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.xl-st-done { color: #047857 !important; background: rgba(16, 185, 129, 0.10) !important; }
+.xl-st-blocked { color: #B91C1C !important; background: rgba(227, 6, 19, 0.10) !important; }
+.xl-st-inprog { color: #B45309 !important; background: rgba(245, 158, 11, 0.12) !important; }
+.xl-st-neutral { color: var(--color-text-primary); }
+
+@keyframes xlSavedFlash {
+  0% { background-color: rgba(16, 185, 129, 0.32); }
+  100% { background-color: transparent; }
+}
+.xl-cell-saved {
+  animation: xlSavedFlash 0.9s ease-out;
+}
+.xl-group-row {
+  background: var(--bg-subtle) !important;
+  cursor: pointer;
+}
+.xl-group-row td {
+  padding: 7px 10px !important;
+  border-top: 2px solid var(--color-border-strong);
+}
+.xl-group-caret {
+  display: inline-block;
+  width: 14px;
+  color: #E30613;
+  font-weight: 900;
+}
+.xl-quick-add-row {
+  background: rgba(227, 6, 19, 0.035);
+}
+.xl-quick-add-row td {
+  border-top: 2px dashed rgba(227, 6, 19, 0.35);
+  padding: 5px 6px !important;
+}
+.xl-qa-input {
+  background: var(--color-surface) !important;
+  border-color: var(--color-border) !important;
+}
+.xl-qa-shield-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+.xl-totals-row td {
+  padding: 8px 8px;
+  background: var(--bg-subtle);
+  border-top: 2px solid #181C22;
+  font-size: 12px;
+}
+.xl-col-picker-wrap {
+  position: relative;
+}
+.xl-col-menu {
+  position: absolute;
+  top: 36px;
+  left: 0;
+  z-index: 40;
+  min-width: 190px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.16);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.xl-col-opt {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  cursor: pointer;
+}

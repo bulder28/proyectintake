@@ -1447,6 +1447,63 @@ def test_blocks_3_4_5_6_automations_evm_collab_and_templates(test_env):
     assert c.get(f"/api/projects/{new_pid}/planning", headers=ing_h).status_code == 403
 
 
+def test_excel_inline_list_editing_and_assignable_users(test_env):
+    """Mejora 1 (Lista tipo Excel): Verifica assignable_users, edición inline de título/fase/responsable/horas/estado y validación de fechas."""
+    c = test_env["client"]
+    dev_h = test_env["dev_hdr"]
+    pmo_h = test_env["pmo_hdr"]
+    dept_h = test_env["dept_hdr"]
+
+    exec_data = c.get("/api/projects/1/execution", headers=dev_h).json()
+    assert len(exec_data["assignable_users"]) >= 2
+    assert "assignee_id" in exec_data["tasks"][0]
+
+    pmo_user = next(u for u in exec_data["assignable_users"] if u["role"] == "PMO_EXECUTIVE")
+    task = exec_data["tasks"][0]
+    tid = task["id"]
+
+    # Edición inline de título, fase, responsable y horas por PMO/Dev
+    r_upd = c.patch(
+        f"/api/projects/1/execution/tasks/{tid}",
+        headers=pmo_h,
+        json={
+            "title": "Tarea editada inline tipo Excel",
+            "sdlc_phase": "TESTING",
+            "assignee_id": pmo_user["id"],
+            "estimated_hours": 10.5,
+            "kanban_status": "CODE_REVIEW",
+        },
+    )
+    assert r_upd.status_code == 200
+    body = r_upd.json()
+    assert body["title"] == "Tarea editada inline tipo Excel"
+    assert body["sdlc_phase"] == "TESTING"
+    assert body["assignee_id"] == pmo_user["id"]
+    assert body["estimated_hours"] == 10.5
+    assert body["kanban_status"] == "CODE_REVIEW"
+
+    # Validación: fecha fin anterior a inicio -> 400
+    assert (
+        c.patch(
+            f"/api/projects/1/execution/tasks/{tid}",
+            headers=dev_h,
+            json={"start_date": "2026-06-20", "end_date": "2026-06-10"},
+        ).status_code
+        == 400
+    )
+
+    # Validación SoD: Departamento solicitante sigue en modo lectura (403)
+    assert (
+        c.patch(
+            f"/api/projects/1/execution/tasks/{tid}",
+            headers=dept_h,
+            json={"title": "Intento no autorizado"},
+        ).status_code
+        == 403
+    )
+
+
+
 
 
 

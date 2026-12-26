@@ -374,7 +374,7 @@ def create_wbs_task(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    require_roles(user, ["INTERNAL_DEVELOPER"], "crear tareas en la EDT y cronograma")
+    require_roles(user, ["INTERNAL_DEVELOPER", "PMO_EXECUTIVE"], "crear tareas en la EDT y cronograma")
     proj = _get_proj(db, project_id)
 
     if payload.end_date < payload.start_date:

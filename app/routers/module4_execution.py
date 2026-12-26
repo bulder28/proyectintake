@@ -38,6 +38,7 @@ router = APIRouter(
 )
 
 VALID_KANBAN = {"BACKLOG", "READY", "IN_PROGRESS", "CODE_REVIEW", "QA_INTERNAL", "DONE", "BLOCKED"}
+VALID_SDLC_PHASES = {"PLANNING", "ANALYSIS", "DESIGN", "CODING", "TESTING", "DEPLOYMENT", "MAINTENANCE"}
 VALID_SCRUM_EVENTS = {"SPRINT_PLANNING", "DAILY_LOG", "INCREMENT_DEV", "SPRINT_REVIEW", "RETROSPECTIVE"}
 
 
@@ -49,6 +50,7 @@ class TaskFullUpdate(BaseModel):
     title: str | None = None
     description: str | None = None
     sdlc_phase: str | None = None
+    assignee_id: int | None = None
     milestone_id: int | None = None
     sprint_id: int | None = None
     start_date: date | None = None
@@ -111,7 +113,13 @@ def _get_proj(db: Session, project_id: int) -> Project:
 @router.get("")
 def get_execution_board(project_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     proj = _get_proj(db, project_id)
-    users = {u.id: u.full_name for u in db.scalars(select(User)).all()}
+    all_users = db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.id)).all()
+    users = {u.id: u.full_name for u in all_users}
+    assignable_users = [
+        {"id": u.id, "full_name": u.full_name, "role": u.role}
+        for u in all_users
+        if u.role in ("INTERNAL_DEVELOPER", "PMO_EXECUTIVE") or u.department_id == proj.department_id
+    ]
     tasks = db.scalars(select(WbsTask).where(WbsTask.project_id == proj.id).order_by(WbsTask.id)).all()
     sprints = db.scalars(select(Sprint).where(Sprint.project_id == proj.id).order_by(Sprint.sprint_number)).all()
     sprint_ids = [s.id for s in sprints]
@@ -168,6 +176,7 @@ def get_execution_board(project_id: int, user: User = Depends(get_current_user),
             "percent_consumed": pct_consumed,
             "baseline_cost": proj.baseline_cost,
         },
+        "assignable_users": assignable_users,
         "tasks": [
             {
                 "id": t.id,
@@ -175,6 +184,7 @@ def get_execution_board(project_id: int, user: User = Depends(get_current_user),
                 "description": t.description,
                 "sdlc_phase": t.sdlc_phase,
                 "sprint_id": t.sprint_id,
+                "assignee_id": t.assignee_id,
                 "assignee_name": users.get(t.assignee_id, "Sin asignar") if t.assignee_id else "Sin asignar",
                 "start_date": str(t.start_date),
                 "end_date": str(t.end_date),
@@ -296,7 +306,7 @@ def update_task_status(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    require_roles(user, ["INTERNAL_DEVELOPER"], "mover tareas en el tablero de ejecución")
+    require_roles(user, ["INTERNAL_DEVELOPER", "PMO_EXECUTIVE"], "mover tareas en el tablero de ejecución")
     proj = _get_proj(db, project_id)
     task = db.get(WbsTask, task_id)
     if not task or task.project_id != proj.id:
@@ -343,32 +353,53 @@ def update_task_details(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Edición completa de una tarea desde el panel lateral estilo Jira (con validación de capacidad semanal)."""
-    require_roles(user, ["INTERNAL_DEVELOPER"], "editar detalles y fechas de tareas")
+    """Edición completa o inline tipo Excel de una tarea (con validación de capacidad semanal, WIP y automatizaciones)."""
+    require_roles(user, ["INTERNAL_DEVELOPER", "PMO_EXECUTIVE"], "editar detalles y fechas de tareas")
     proj = _get_proj(db, project_id)
     task = db.get(WbsTask, task_id)
     if not task or task.project_id != proj.id:
         raise HTTPException(status_code=404, detail="Tarea no encontrada")
 
     data = payload.model_dump(exclude_unset=True)
+    if "title" in data:
+        cleaned_title = (data["title"] or "").strip()
+        if len(cleaned_title) < 2:
+            raise HTTPException(status_code=400, detail="El título de la tarea debe tener al menos 2 caracteres.")
+        data["title"] = cleaned_title
+
+    if "sdlc_phase" in data and data["sdlc_phase"] not in VALID_SDLC_PHASES:
+        raise HTTPException(status_code=400, detail="Fase SDLC inválida.")
+
+    if "assignee_id" in data and data["assignee_id"] is not None:
+        assignee_obj = db.get(User, data["assignee_id"])
+        if not assignee_obj or not assignee_obj.is_active:
+            raise HTTPException(status_code=400, detail="El responsable seleccionado no existe o está inactivo.")
+
     new_start = data.get("start_date", task.start_date)
     new_end = data.get("end_date", task.end_date)
     new_hours = data.get("estimated_hours", task.estimated_hours)
+    new_assignee_id = data.get("assignee_id", task.assignee_id)
     if new_end < new_start:
         raise HTTPException(status_code=400, detail="La fecha de fin no puede ser anterior a la de inicio.")
 
+    prev_status = task.kanban_status
     if "kanban_status" in data and data["kanban_status"] not in VALID_KANBAN:
         raise HTTPException(status_code=400, detail="Estado Kanban inválido.")
     if "kanban_status" in data and data["kanban_status"] != task.kanban_status:
         _enforce_wip_limit(db, proj.id, data["kanban_status"], task.id)
 
-    # Revalida capacidad semanal excluyendo la versión previa de esta tarea
-    if task.assignee_id and any(k in data for k in ("start_date", "end_date", "estimated_hours")):
+    # Revalida capacidad semanal si cambian fechas, horas o responsable (cuando el responsable es desarrollador)
+    assignee_user = db.get(User, new_assignee_id) if new_assignee_id else None
+    if (
+        assignee_user
+        and assignee_user.role == "INTERNAL_DEVELOPER"
+        and any(k in data for k in ("start_date", "end_date", "estimated_hours", "assignee_id"))
+    ):
         from app.rules import compute_developer_weekly_load
 
         cap = compute_developer_weekly_load(
             db,
-            task.assignee_id,
+            new_assignee_id,
             exclude_task_id=task.id,
             extra_task={
                 "project_code": proj.project_code,
@@ -392,6 +423,21 @@ def update_task_details(
         setattr(task, k, v)
 
     check_and_emit_project_alerts(db, proj)
+    triggered_rules: list[str] = []
+    if "kanban_status" in data and data["kanban_status"] != prev_status:
+        triggered_rules = run_automations_for_event(
+            db,
+            trigger_event="TASK_STATUS_CHANGED",
+            project_id=proj.id,
+            context={
+                "task_id": task.id,
+                "task_title": task.title,
+                "milestone_id": task.milestone_id,
+                "from_status": prev_status,
+                "to_status": task.kanban_status,
+                "summary": f"Tarea {proj.project_code}-T{task.id} ({task.title}) cambió {prev_status} → {task.kanban_status}",
+            },
+        )
     log_audit(
         db,
         entity_type="WBS_TASK",
@@ -403,14 +449,20 @@ def update_task_details(
     )
     db.commit()
     db.refresh(task)
+    assignee_name = assignee_user.full_name if assignee_user else "Sin asignar"
     return {
         "id": task.id,
         "title": task.title,
+        "sdlc_phase": task.sdlc_phase,
+        "assignee_id": task.assignee_id,
+        "assignee_name": assignee_name,
         "start_date": str(task.start_date),
         "end_date": str(task.end_date),
         "estimated_hours": task.estimated_hours,
+        "actual_hours": task.actual_hours,
         "kanban_status": task.kanban_status,
         "sprint_id": task.sprint_id,
+        "automations_triggered": triggered_rules,
     }
 
 
