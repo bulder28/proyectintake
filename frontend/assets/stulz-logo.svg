@@ -1,9 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 218 48" fill="none" role="img" aria-label="STULZ">
-  <!-- STULZ Industrial Red Corporate Emblem -->
-  <rect x="2" y="6" width="38" height="36" rx="4" fill="#E30613"/>
-  <path d="M10 17H32M10 24H27M10 31H32" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="square"/>
-  <rect x="29" y="22" width="4" height="4" fill="#FFFFFF"/>
-  <!-- STULZ Corporate Red Wordmark -->
-  <text x="50" y="33" font-family="'Segoe UI', Arial, Helvetica, sans-serif" font-size="27" font-weight="900" letter-spacing="3.2" fill="#E30613">STULZ</text>
-  <rect x="50" y="38" width="118" height="2.6" fill="#181C22"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 108" fill="none" role="img" aria-label="STULZ">
+  <!-- Bloque rojo superior oficial STULZ -->
+  <rect x="0" y="0" width="112" height="58" fill="#E30613"/>
+  <!-- Separador blanco fino -->
+  <rect x="0" y="58" width="112" height="3.5" fill="#FFFFFF"/>
+  <!-- Banda roja central con tipografía blanca STULZ -->
+  <rect x="0" y="61.5" width="112" height="34" fill="#E30613"/>
+  <text x="56" y="88" text-anchor="middle" font-family="'Arial Black', 'Segoe UI', Arial, Helvetica, sans-serif" font-size="29.5" font-weight="900" letter-spacing="1.2" fill="#FFFFFF">STULZ</text>
+  <!-- Separador blanco fino -->
+  <rect x="0" y="95.5" width="112" height="3.5" fill="#FFFFFF"/>
+  <!-- Línea roja inferior oficial -->
+  <rect x="0" y="99" width="112" height="9" fill="#E30613"/>
 </svg>

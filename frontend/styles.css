@@ -1834,3 +1834,58 @@ textarea { min-height: 70px; resize: vertical; }
 .ai-msg-user {
   background: #E30613 !important;
 }
+
+
+/* ==================== EXACT OFFICIAL STULZ HEADER & LOGO PROPORTIONS ==================== */
+.stulz-topbar {
+  border-top: 0 !important;
+  height: 62px !important;
+  padding-left: 16px !important;
+  background: #FFFFFF !important;
+  border-bottom: 1px solid #E2E5EA !important;
+}
+[data-theme="dark"] .stulz-topbar {
+  background: #16191F !important;
+  border-bottom-color: #2D333F !important;
+}
+.stulz-brand {
+  padding: 0 10px 0 0 !important;
+  height: 62px;
+  align-items: center !important;
+  border-radius: 0 !important;
+}
+.stulz-header-logo {
+  height: 56px !important;
+  width: auto !important;
+  align-self: flex-start;
+  display: block;
+}
+.stulz-topbar .btn-jira-create,
+.btn-primary {
+  border-radius: 2px !important;
+  background: #E30613 !important;
+  border-color: #E30613 !important;
+  color: #FFFFFF !important;
+  font-weight: 700 !important;
+}
+.stulz-topbar .btn-jira-create:hover,
+.btn-primary:hover {
+  background: #C00510 !important;
+  border-color: #C00510 !important;
+}
+.stulz-topbar .global-search-input {
+  border: 1.5px solid #E30613 !important;
+  border-radius: 2px !important;
+  background: #FFFFFF !important;
+}
+[data-theme="dark"] .stulz-topbar .global-search-input {
+  background: #0E1014 !important;
+  border-color: #E30613 !important;
+}
+.stulz-hero-card {
+  background: linear-gradient(115deg, #FFFFFF 0%, #F4F8FA 58%, #E6EFF3 100%) !important;
+  border-left: 6px solid #E30613 !important;
+}
+[data-theme="dark"] .stulz-hero-card {
+  background: linear-gradient(115deg, #16191F 0%, #1A222A 100%) !important;
+}
