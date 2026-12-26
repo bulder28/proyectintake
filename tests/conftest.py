@@ -8,6 +8,7 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.automations import ensure_default_automation_rules
 from app.database import Base, get_db
 from app.main import app
 from app.models import User
@@ -35,6 +36,7 @@ def test_env():
     db = TestingSessionLocal()
     seed_initial_data(db)
     ensure_multi_department_workspaces(db)
+    ensure_default_automation_rules(db)
     all_users = db.query(User).order_by(User.id).all()
     users = {}
     for u in all_users:

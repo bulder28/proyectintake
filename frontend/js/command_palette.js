@@ -6,6 +6,7 @@ import {
   escapeHtml,
   navigate,
   openGlobalCreateModal,
+  openTemplatesModal,
   renderCurrentView,
   showToast,
   state,
@@ -68,9 +69,20 @@ function getStaticCommands() {
         setTimeout(() => document.getElementById('tl-btn-whatif')?.click(), 180);
       },
     },
+    {
+      group: 'ACCIONES RÁPIDAS',
+      icon: '📦',
+      title: 'Crear Proyecto en 1 Clic desde Plantilla Industrial',
+      hint: 'Mantenimiento / Ingeniería / TI',
+      keywords: 'plantilla template rapido mantenimiento ingenieria proyecto 1 clic',
+      run: () => openTemplatesModal(),
+    },
     // Navegación instantánea
     { group: 'NAVEGACIÓN', icon: '🏠', title: 'Ir a Inicio (Panel Ejecutivo STULZ)', keywords: 'inicio home dashboard panel', run: () => navigate('dashboard') },
     { group: 'NAVEGACIÓN', icon: '📅', title: 'Ir a Cronograma (Gantt + Ruta Crítica CPM)', keywords: 'gantt cronograma timeline fechas cpm', run: () => navigate('timeline') },
+    { group: 'NAVEGACIÓN', icon: '🗓️', title: 'Ir a Calendario Mensual', keywords: 'calendario mes fechas entregas', run: () => navigate('calendar') },
+    { group: 'NAVEGACIÓN', icon: '📈', title: 'Ir a Analítica Predictiva (EVM CPI/SPI y Burndown)', keywords: 'analitica evm burndown cpi spi valor ganado metricas', run: () => navigate('analytics') },
+    { group: 'NAVEGACIÓN', icon: '⚡', title: 'Ir a Motor de Automatizaciones No-Code', keywords: 'automatizaciones reglas no-code cuando si entonces', run: () => navigate('automations') },
     { group: 'NAVEGACIÓN', icon: '📌', title: 'Ir a Tablero Kanban (WIP)', keywords: 'kanban tablero board columnas wip', run: () => navigate('board') },
     { group: 'NAVEGACIÓN', icon: '📋', title: 'Ir a Backlog y Sprints Scrum', keywords: 'backlog sprint scrum ceremonias', run: () => navigate('backlog') },
     { group: 'NAVEGACIÓN', icon: '📑', title: 'Ir a Lista de Tareas y Acciones en Lote', keywords: 'lista tabla lote filtros', run: () => navigate('list') },

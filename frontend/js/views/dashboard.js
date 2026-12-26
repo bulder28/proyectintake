@@ -1,7 +1,7 @@
 // Inicio Ejecutivo Corporativo STULZ · Role-Based Home View · Espacios Aislados · Métricas de Alto Impacto
 
 import { apiFetch } from '../api.js';
-import { PHASE_LABELS, ROLE_LABELS, escapeHtml, getInitials, navigate, showToast, state } from '../app.js';
+import { PHASE_LABELS, ROLE_LABELS, escapeHtml, getInitials, navigate, openTemplatesModal, showToast, state } from '../app.js';
 
 function renderSparkline(points, strokeColor = '#E30613') {
   if (!points.length) return '';
@@ -41,6 +41,7 @@ export async function renderDashboard(root, actionsEl) {
              </select>`
           : `<span class="badge badge-blue" style="padding:5px 10px;">🔒 Espacio: ${escapeHtml(scope.department_name)}</span>`
       }
+      <button class="btn btn-outline btn-sm" id="dash-go-tpl">📦 Desde Plantilla</button>
       <button class="btn btn-outline btn-sm" id="dash-go-cap">🗓️ Capacidad</button>
       <button class="btn btn-primary btn-sm" id="dash-go-intake">+ Nueva Solicitud</button>
     `;
@@ -48,6 +49,7 @@ export async function renderDashboard(root, actionsEl) {
       state.dashboardDeptFilter = e.target.value ? Number(e.target.value) : null;
       renderDashboard(root, actionsEl);
     });
+    actionsEl.querySelector('#dash-go-tpl').addEventListener('click', () => openTemplatesModal());
     actionsEl.querySelector('#dash-go-cap').addEventListener('click', () => navigate('capacity'));
     actionsEl.querySelector('#dash-go-intake').addEventListener('click', () => navigate('intake'));
   }

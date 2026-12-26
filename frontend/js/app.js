@@ -17,6 +17,9 @@ import { renderCostsPlansView } from './views/costs_plans.js';
 import { renderChangesView } from './views/changes.js';
 import { renderUatView } from './views/uat.js';
 import { renderReleasesView } from './views/releases.js';
+import { renderAutomationsView } from './views/automations.js';
+import { renderAnalyticsView } from './views/analytics.js';
+import { renderCalendarView } from './views/calendar.js';
 
 export const state = {
   users: [],
@@ -58,7 +61,7 @@ export const INTAKE_STATUS_LABELS = {
   APPROVED_IN_PORTFOLIO: ['Aprobado en Cartera', 'badge-green'],
 };
 
-const GLOBAL_VIEWS = new Set(['dashboard', 'intake', 'capacity', 'settings']);
+const GLOBAL_VIEWS = new Set(['dashboard', 'intake', 'capacity', 'automations', 'settings']);
 
 export function escapeHtml(str) {
   return String(str ?? '')
@@ -97,9 +100,12 @@ const VIEW_LABELS = {
   dashboard: 'Inicio (Mi Perfil)',
   intake: 'Módulo 1 · Admisión',
   capacity: 'Capacidad Equipo',
+  automations: 'Automatizaciones No-Code',
   settings: 'Configuración',
   summary: 'Resumen',
   timeline: 'Cronograma Gantt',
+  calendar: 'Calendario Mensual',
+  analytics: 'Analítica EVM y Burndown',
   board: 'Tablero Kanban',
   backlog: 'Backlog y Sprints',
   list: 'Lista de Tareas',
@@ -338,6 +344,10 @@ export async function renderCurrentView() {
         bc.textContent = 'ProyectIntake / Recursos';
         titleEl.textContent = 'Capacidad Consolidada del Equipo';
         await renderCapacityView(root, actionsEl);
+      } else if (state.activeView === 'automations') {
+        bc.textContent = 'ProyectIntake / Automatización';
+        titleEl.textContent = 'Motor de Automatizaciones No-Code';
+        await renderAutomationsView(root, actionsEl);
       } else if (state.activeView === 'settings') {
         bc.textContent = 'ProyectIntake / Administración';
         titleEl.textContent = 'Umbrales, Integraciones y Auditoría';
@@ -367,7 +377,9 @@ export async function renderCurrentView() {
 
     const viewTitles = {
       summary: 'Resumen del Proyecto',
-      timeline: 'Cronograma (Gantt)',
+      timeline: 'Cronograma (Gantt · Ruta Crítica CPM)',
+      calendar: 'Calendario Mensual de Entregas e Hitos',
+      analytics: 'Analítica Predictiva · Valor Ganado (EVM) y Burndown',
       board: 'Tablero Kanban / SDLC',
       backlog: 'Backlog y Sprints Scrum',
       list: 'Lista de Tareas y Acciones en Lote',
@@ -390,6 +402,8 @@ export async function renderCurrentView() {
 
     if (state.activeView === 'summary') await renderSummaryView(root, overview, actionsEl, reload);
     else if (state.activeView === 'timeline') await renderTimelineView(root, overview, actionsEl, reload);
+    else if (state.activeView === 'calendar') await renderCalendarView(root, overview, actionsEl, reload);
+    else if (state.activeView === 'analytics') await renderAnalyticsView(root, overview, actionsEl, reload);
     else if (state.activeView === 'board') await renderBoardView(root, overview, actionsEl, reload);
     else if (state.activeView === 'backlog') await renderBacklogView(root, overview, actionsEl, reload);
     else if (state.activeView === 'list') await renderListView(root, overview, actionsEl, reload);
@@ -653,6 +667,7 @@ async function bootstrap() {
     navigate('dashboard');
   });
   document.getElementById('btn-global-create').addEventListener('click', () => openGlobalCreateModal('task'));
+  document.getElementById('btn-side-templates')?.addEventListener('click', () => openTemplatesModal());
   document.getElementById('btn-notif-bell').addEventListener('click', () => {
     const html = state.alerts.length
       ? state.alerts.map((a) => `<div class="banner banner-warning"><strong>[${escapeHtml(a.alert_type)}]</strong> ${escapeHtml(a.message)}</div>`).join('')
@@ -891,6 +906,76 @@ async function bootstrap() {
   }
 
   await renderCurrentView();
+}
+
+export async function openTemplatesModal() {
+  const tpls = await apiFetch('/api/templates');
+  const today = new Date().toISOString().slice(0, 10);
+  const allowedDepts =
+    state.currentUser?.role === 'DEPARTMENT_REQUESTER' && state.currentUser?.department_id
+      ? state.departments.filter((d) => d.id === state.currentUser.department_id)
+      : state.departments;
+
+  openModal(
+    '📦 Crear Proyecto en 1 Clic desde Plantilla Industrial STULZ',
+    `
+    <div class="banner banner-info mb-12" style="font-size:12.5px;">
+      Arranca en 5 segundos con <strong>Acta (Charter), Hitos Gate, Tareas EDT, Dependencias FS (Ruta Crítica CPM) y Riesgos</strong> ya estructurados dentro de tu espacio de trabajo.
+    </div>
+    <form id="tpl-inst-form">
+      <div class="form-grid mb-12">
+        <div class="form-group full">
+          <label>Plantilla corporativa *</label>
+          <select name="template_key" id="tpl-key-select" required>
+            ${tpls.map((t) => `<option value="${t.key}">[${escapeHtml(t.category)}] ${escapeHtml(t.name)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-group full"><label>Nombre de tu nuevo proyecto *</label><input type="text" name="title" required placeholder="Ej. Parada Preventiva Climatización Nave 2" /></div>
+        <div class="form-group">
+          <label>Espacio / Departamento *</label>
+          <select name="department_id">
+            ${allowedDepts.map((d) => `<option value="${d.id}" ${d.id === state.currentUser?.department_id ? 'selected' : ''}>${escapeHtml(d.name)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-group"><label>Fecha de inicio *</label><input type="date" name="start_date" value="${today}" required /></div>
+      </div>
+      <div id="tpl-preview-box" class="muted mb-12" style="font-size:12px;padding:8px 10px;border:1px solid var(--border);background:var(--bg-subtle);border-radius:4px;"></div>
+      <button type="submit" class="btn btn-primary">🚀 Crear Proyecto Completo en 1 Clic</button>
+    </form>
+    `
+  );
+
+  const syncPreview = () => {
+    const key = document.getElementById('tpl-key-select')?.value;
+    const t = tpls.find((x) => x.key === key);
+    const box = document.getElementById('tpl-preview-box');
+    if (t && box) {
+      box.innerHTML = `<strong>${escapeHtml(t.name)}</strong><br/>${escapeHtml(t.description)}<br/><em>Incluye ${t.milestones.length} hitos Gate y ${t.tasks.length} tareas encadenadas con Ruta Crítica.</em>`;
+    }
+  };
+  document.getElementById('tpl-key-select')?.addEventListener('change', syncPreview);
+  syncPreview();
+
+  document.getElementById('tpl-inst-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      const res = await apiFetch('/api/templates/instantiate', {
+        method: 'POST',
+        body: {
+          template_key: String(fd.get('template_key')),
+          title: String(fd.get('title')),
+          department_id: Number(fd.get('department_id')) || null,
+          start_date: String(fd.get('start_date')) || null,
+        },
+      });
+      closeModal();
+      showToast(`✅ Proyecto ${res.project_code} creado con ${res.tasks_created} tareas y Ruta Crítica`, 'success');
+      navigate('timeline', { projectId: res.id });
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
 }
 
 bootstrap();

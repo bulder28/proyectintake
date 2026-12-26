@@ -198,6 +198,42 @@ export const VIEW_GUIDES = {
     terms: ['Hash SHA-256', 'Handoff Técnico', 'Métricas DORA'],
     aiPrompt: 'Guíame en orden sencillo por lo que falta completar en esta pantalla para cerrar el proyecto.',
   },
+  automations: {
+    title: 'Motor de Automatizaciones No-Code (CUANDO → SI → ENTONCES)',
+    plain: 'Crea reglas automáticas ilimitadas sin escribir código para que la app avise, cree alertas o apruebe hitos por sí sola.',
+    byRole: {
+      DEPARTMENT_REQUESTER: 'Consulta qué automatizaciones protegen tus proyectos y revisa el historial de reglas ejecutadas.',
+      INTERNAL_DEVELOPER: 'Define reglas como avisar al instante si una tarea se bloquea o auto-aprobar un Hito Gate cuando todas sus tareas estén en DONE.',
+      PMO_EXECUTIVE: 'Estandariza reglas globales para toda la compañía sin límites de ejecución.',
+    },
+    tip: 'Cada vez que mueves una tarea en el Tablero Kanban, las reglas activas se evalúan al instante.',
+    terms: ['Puerta de Revisión (Gate)'],
+    aiPrompt: 'Sugiere qué reglas de automatización convendría activar para este equipo.',
+  },
+  analytics: {
+    title: 'Analítica Predictiva · Valor Ganado (EVM) y Burndown',
+    plain: 'Predice con números claros si el proyecto terminará en plazo y dentro del coste previsto antes de que aparezcan desviaciones.',
+    byRole: {
+      DEPARTMENT_REQUESTER: 'Mira el semáforo superior y el porcentaje de avance ponderado para saber si tu entrega va al ritmo acordado.',
+      INTERNAL_DEVELOPER: 'Compara tu línea roja real del Burndown con la línea ideal punteada y vigila el CPI/SPI.',
+      PMO_EXECUTIVE: 'Utiliza CPI (eficiencia de coste), SPI (eficiencia de plazo) y EAC (coste previsto final) para anticipar decisiones.',
+    },
+    tip: 'Un CPI o SPI ≥ 1.00 indica que el proyecto va igual o mejor que el plan aprobado.',
+    terms: ['Puerta de Revisión (Gate)'],
+    aiPrompt: 'Interpreta en lenguaje sencillo las métricas EVM (CPI/SPI) de este proyecto.',
+  },
+  calendar: {
+    title: 'Vista Calendario Mensual de Entregas e Hitos',
+    plain: 'Visualiza en un calendario mensual clásico todas las tareas, las barras críticas en rojo STULZ, los hitos Gate y las fechas de entrega.',
+    byRole: {
+      DEPARTMENT_REQUESTER: 'Consulta qué entregas o pruebas caen cada semana del mes y haz clic en cualquier tarea para ver sus subtareas y comentarios.',
+      INTERNAL_DEVELOPER: 'Haz clic sobre cualquier bloque del calendario para abrir su panel lateral, actualizar fechas o marcar subtareas.',
+      PMO_EXECUTIVE: 'Comprueba hitos Gate, congelación de funciones y fecha Go-Live en vista mensual.',
+    },
+    tip: 'Las tareas marcadas con 🔥 forman parte de la Ruta Crítica (0 días de holgura).',
+    terms: ['Feature Freeze', 'Puerta de Revisión (Gate)'],
+    aiPrompt: 'Resume las entregas clave de este mes en el proyecto activo.',
+  },
 };
 
 export function renderContextualHelpBanner(viewKey, onAskAi) {

@@ -19,10 +19,17 @@ export function closeDrawer() {
 }
 
 export async function openTaskDrawer(projectId, taskId, onUpdated) {
-  const [overview, exec, plan] = await Promise.all([
+  const [overview, exec, plan, collab] = await Promise.all([
     apiFetch(`/api/projects/${projectId}/overview`),
     apiFetch(`/api/projects/${projectId}/execution`),
     apiFetch(`/api/projects/${projectId}/planning`),
+    apiFetch(`/api/projects/${projectId}/tasks/${taskId}/collab`).catch(() => ({
+      subtasks: [],
+      checklist_progress_pct: 0,
+      comments: [],
+      attachments: [],
+      mentionable_users: [],
+    })),
   ]);
 
   const task = exec.tasks.find((t) => t.id === Number(taskId));
@@ -162,6 +169,100 @@ export async function openTaskDrawer(projectId, taskId, onUpdated) {
         }
       </div>
     </div>
+
+    <!-- BLOQUE 5A · SUBTAREAS / CHECKLIST -->
+    <div class="card mb-12" style="padding:12px;">
+      <div class="flex-between mb-8">
+        <strong style="font-size:12.5px;">☑️ Subtareas / Checklist (${collab.subtasks.length})</strong>
+        <span class="badge badge-blue">${collab.checklist_progress_pct}% completado</span>
+      </div>
+      <div class="progress-track mb-10" style="height:6px;"><div class="progress-fill ok" style="width:${collab.checklist_progress_pct}%"></div></div>
+      <div style="display:flex;flex-direction:column;gap:5px;margin-bottom:8px;">
+        ${
+          collab.subtasks.length
+            ? collab.subtasks
+                .map(
+                  (s) => `<div class="flex-between" style="font-size:12.5px;padding:4px 6px;border-radius:3px;background:var(--bg-subtle);">
+                    <label class="check-row" style="margin:0;flex:1;${s.is_done ? 'text-decoration:line-through;opacity:0.65;' : ''}">
+                      <input type="checkbox" class="chk-subtask" data-sid="${s.id}" ${s.is_done ? 'checked' : ''} /> ${escapeHtml(s.title)}
+                    </label>
+                    <button type="button" class="btn btn-ghost btn-sm btn-del-subtask" data-sid="${s.id}">✕</button>
+                  </div>`
+                )
+                .join('')
+            : '<div class="muted" style="font-size:12px;">Sin subtareas todavía. Divide esta tarea en pasos pequeños.</div>'
+        }
+      </div>
+      <form id="drawer-subtask-form" class="flex" style="gap:6px;">
+        <input type="text" name="title" placeholder="+ Añadir paso o subtarea..." style="flex:1;" required />
+        <button type="submit" class="btn btn-outline btn-sm">Añadir</button>
+      </form>
+    </div>
+
+    <!-- BLOQUE 5B · ADJUNTOS, PLANOS CAD Y EVIDENCIAS -->
+    <div class="card mb-12" style="padding:12px;">
+      <div class="flex-between mb-8">
+        <strong style="font-size:12.5px;">📎 Adjuntos, Planos y Evidencias (${collab.attachments.length})</strong>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:5px;margin-bottom:8px;">
+        ${
+          collab.attachments.length
+            ? collab.attachments
+                .map(
+                  (a) => `<div class="flex-between" style="font-size:12px;padding:5px 7px;border:1px solid var(--border);border-radius:3px;">
+                    <div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                      <span class="badge badge-blue">${escapeHtml(a.category)}</span>
+                      <a href="${escapeHtml(a.url_or_path)}" target="_blank" rel="noopener" style="margin-left:5px;font-weight:600;color:var(--blue-text);">${escapeHtml(a.file_name)}</a>
+                    </div>
+                    <button type="button" class="btn btn-ghost btn-sm btn-del-att" data-aid="${a.id}">🗑️</button>
+                  </div>`
+                )
+                .join('')
+            : '<div class="muted" style="font-size:12px;">Sin adjuntos ni enlaces técnicos.</div>'
+        }
+      </div>
+      <form id="drawer-att-form" class="form-grid" style="gap:6px;">
+        <input type="text" name="file_name" placeholder="Nombre (ej. Plano_RevB.pdf)" required />
+        <select name="category">
+          <option value="EVIDENCIA">Evidencia</option>
+          <option value="PLANO_CAD">Plano CAD</option>
+          <option value="MANUAL">Manual</option>
+          <option value="ACTA">Acta</option>
+        </select>
+        <input type="text" name="url_or_path" placeholder="Enlace o ruta de red (https://... o \\\\servidor\\...)" style="grid-column:1/-1;" required />
+        <button type="submit" class="btn btn-outline btn-sm" style="grid-column:1/-1;">+ Adjuntar Referencia</button>
+      </form>
+    </div>
+
+    <!-- BLOQUE 5C · COMENTARIOS CON @MENCIONES -->
+    <div class="card mb-12" style="padding:12px;">
+      <strong style="font-size:12.5px;display:block;margin-bottom:6px;">💬 Comentarios y @menciones (${collab.comments.length})</strong>
+      <div class="flex mb-8" style="flex-wrap:wrap;gap:4px;">
+        ${collab.mentionable_users
+          .slice(0, 6)
+          .map((u) => `<button type="button" class="help-term-pill btn-insert-mention" data-h="@${escapeHtml(u.handle)}">@${escapeHtml(u.handle)}</button>`)
+          .join('')}
+      </div>
+      <form id="drawer-comment-form" class="mb-10">
+        <textarea name="body" id="drawer-comment-input" rows="2" placeholder="Escribe una nota o menciona con @usuario..." required></textarea>
+        <button type="submit" class="btn btn-primary btn-sm mt-6">Publicar Comentario</button>
+      </form>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        ${
+          collab.comments.length
+            ? collab.comments
+                .map((c) => {
+                  const formatted = escapeHtml(c.body).replace(/@([a-zA-Z0-9._-]+)/g, '<span class="badge badge-red">@$1</span>');
+                  return `<div style="padding:8px 10px;border:1px solid var(--border);border-radius:4px;background:var(--bg-subtle);font-size:12.5px;">
+                    <div class="flex-between mb-4"><strong>${escapeHtml(c.author_name)}</strong><span class="muted" style="font-size:11px;">${new Date(c.created_at).toLocaleString()}</span></div>
+                    <div>${formatted}</div>
+                  </div>`;
+                })
+                .join('')
+            : '<div class="muted" style="font-size:12px;">Sin comentarios en esta incidencia.</div>'
+        }
+      </div>
+    </div>
   `;
 
   document.getElementById('drawer-backdrop').classList.remove('hidden');
@@ -233,6 +334,101 @@ export async function openTaskDrawer(projectId, taskId, onUpdated) {
         res.alerts_triggered?.length ? 'error' : 'success'
       );
       if (onUpdated) await onUpdated();
+      await openTaskDrawer(projectId, taskId, onUpdated);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  // Eventos Bloque 5: Subtareas, Adjuntos y Comentarios con @menciones
+  body.querySelector('#drawer-subtask-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      await apiFetch(`/api/projects/${projectId}/tasks/${task.id}/subtasks`, {
+        method: 'POST',
+        body: { title: String(fd.get('title') || '') },
+      });
+      await openTaskDrawer(projectId, taskId, onUpdated);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  body.querySelectorAll('.chk-subtask').forEach((chk) => {
+    chk.addEventListener('change', async () => {
+      try {
+        await apiFetch(`/api/projects/${projectId}/tasks/${task.id}/subtasks/${chk.dataset.sid}`, {
+          method: 'PATCH',
+          body: { is_done: chk.checked },
+        });
+        await openTaskDrawer(projectId, taskId, onUpdated);
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+  });
+
+  body.querySelectorAll('.btn-del-subtask').forEach((b) => {
+    b.addEventListener('click', async () => {
+      try {
+        await apiFetch(`/api/projects/${projectId}/tasks/${task.id}/subtasks/${b.dataset.sid}`, { method: 'DELETE' });
+        await openTaskDrawer(projectId, taskId, onUpdated);
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+  });
+
+  body.querySelector('#drawer-att-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      await apiFetch(`/api/projects/${projectId}/tasks/${task.id}/attachments`, {
+        method: 'POST',
+        body: {
+          file_name: String(fd.get('file_name') || ''),
+          url_or_path: String(fd.get('url_or_path') || ''),
+          category: String(fd.get('category') || 'EVIDENCIA'),
+        },
+      });
+      showToast('Adjunto añadido a la tarea', 'success');
+      await openTaskDrawer(projectId, taskId, onUpdated);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  body.querySelectorAll('.btn-del-att').forEach((b) => {
+    b.addEventListener('click', async () => {
+      try {
+        await apiFetch(`/api/projects/${projectId}/tasks/${task.id}/attachments/${b.dataset.aid}`, { method: 'DELETE' });
+        await openTaskDrawer(projectId, taskId, onUpdated);
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+  });
+
+  body.querySelectorAll('.btn-insert-mention').forEach((b) => {
+    b.addEventListener('click', () => {
+      const ta = body.querySelector('#drawer-comment-input');
+      if (ta) {
+        ta.value = `${ta.value}${ta.value && !ta.value.endsWith(' ') ? ' ' : ''}${b.dataset.h} `;
+        ta.focus();
+      }
+    });
+  });
+
+  body.querySelector('#drawer-comment-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      const res = await apiFetch(`/api/projects/${projectId}/tasks/${task.id}/comments`, {
+        method: 'POST',
+        body: { body: String(fd.get('body') || '') },
+      });
+      showToast(res.mentions?.length ? `Comentario publicado y notificado a @${res.mentions.join(', @')}` : 'Comentario publicado', 'success');
       await openTaskDrawer(projectId, taskId, onUpdated);
     } catch (err) {
       showToast(err.message, 'error');

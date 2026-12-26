@@ -1477,6 +1477,89 @@ def test_cpm_critical_path_dependency_propagation_and_whatif(test_env):
     assert after_apply["tasks"][-1]["end_date"] == sim["simulated_end_date"]
 
 
+def test_blocks_3_4_5_6_automations_evm_collab_and_templates(test_env):
+    """Verifica Bloques 3, 4, 5 y 6: Automatizaciones No-Code, Analítica EVM/Burndown, Subtareas/@menciones/Adjuntos y Plantillas en 1 Clic."""
+    c = test_env["client"]
+    dev_h = test_env["dev_hdr"]
+    mant_h = test_env["mant_hdr"]
+    ing_h = test_env["ing_hdr"]
+
+    # --- BLOQUE 3: Motor de Automatizaciones No-Code ---
+    r_rule = c.post(
+        "/api/automations",
+        headers=dev_h,
+        json={
+            "name": "Alerta crítica por bloqueo de tarea",
+            "trigger_event": "TASK_STATUS_CHANGED",
+            "project_id": 1,
+            "condition": {"to_status": "BLOCKED"},
+            "action_type": "CREATE_ALERT",
+            "action_config": {"severity": "CRITICAL", "message": "Escalar bloqueo en reunión diaria"},
+        },
+    )
+    assert r_rule.status_code == 201
+    rule_id = r_rule.json()["id"]
+
+    # Mover tarea #2 a BLOCKED dispara automáticamente las reglas activas
+    r_mv = c.patch("/api/projects/1/execution/tasks/2/status", headers=dev_h, json={"kanban_status": "BLOCKED"})
+    assert r_mv.status_code == 200
+    assert any(x["rule_id"] == rule_id for x in r_mv.json()["automations_triggered"])
+
+    auto_data = c.get("/api/automations", headers=dev_h).json()
+    created_rule = next(r for r in auto_data["rules"] if r["id"] == rule_id)
+    assert created_rule["executions_count"] == 1
+    assert len(auto_data["logs"]) >= 1
+
+    # --- BLOQUE 4: Analítica Predictiva (Valor Ganado PMI EVM + Burndown) ---
+    r_an = c.get("/api/projects/1/analytics", headers=dev_h)
+    assert r_an.status_code == 200
+    an = r_an.json()
+    assert an["evm"]["bac"] > 0
+    assert an["evm"]["cpi"] > 0
+    assert len(an["burndown"]) >= 3
+    assert an["flow"]["total_tasks"] >= 3
+
+    # --- BLOQUE 5: Colaboración en Tarea (Subtareas, @menciones y Adjuntos) ---
+    s1 = c.post("/api/projects/1/tasks/2/subtasks", headers=dev_h, json={"title": "Verificar plano eléctrico"}).json()["id"]
+    s2 = c.post("/api/projects/1/tasks/2/subtasks", headers=dev_h, json={"title": "Validar pruebas unitarias"}).json()["id"]
+    assert c.patch(f"/api/projects/1/tasks/2/subtasks/{s1}", headers=dev_h, json={"is_done": True}).status_code == 200
+
+    r_cm = c.post("/api/projects/1/tasks/2/comments", headers=dev_h, json={"body": "Revisar avance con @elena.pmo antes del viernes"})
+    assert r_cm.status_code == 201
+    assert "elena.pmo" in r_cm.json()["mentions"]
+
+    r_att = c.post(
+        "/api/projects/1/tasks/2/attachments",
+        headers=dev_h,
+        json={"file_name": "Esquema_Climatizacion_RevB.pdf", "url_or_path": "https://intranet.stulz.local/docs/revb.pdf", "category": "PLANO_CAD"},
+    )
+    assert r_att.status_code == 201
+
+    collab = c.get("/api/projects/1/tasks/2/collab", headers=dev_h).json()
+    assert collab["checklist_progress_pct"] == 50
+    assert len(collab["comments"]) == 1
+    assert len(collab["attachments"]) == 1
+
+    # --- BLOQUE 6: Plantillas Industriales en 1 Clic + Aislamiento de Espacio ---
+    tpls = c.get("/api/templates", headers=mant_h).json()
+    assert len(tpls) >= 4
+    r_inst = c.post(
+        "/api/templates/instantiate",
+        headers=mant_h,
+        json={"template_key": "MANTENIMIENTO_GMAO", "title": "Parada Preventiva Enfriadoras Nave 3"},
+    )
+    assert r_inst.status_code == 201
+    new_pid = r_inst.json()["id"]
+    assert r_inst.json()["tasks_created"] == 4
+
+    # Mantenimiento accede a su nuevo proyecto con Ruta Crítica CPM lista; Ingeniería bloqueada (403)
+    new_plan = c.get(f"/api/projects/{new_pid}/planning", headers=mant_h).json()
+    assert len(new_plan["dependencies"]) == 3
+    assert len(new_plan["cpm"]["critical_task_ids"]) >= 1
+    assert c.get(f"/api/projects/{new_pid}/planning", headers=ing_h).status_code == 403
+
+
+
 
 
 

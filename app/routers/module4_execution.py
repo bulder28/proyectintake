@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.automations import run_automations_for_event
 from app.auth import get_current_user, log_audit, require_roles, verify_project_path_access
 from app.database import get_db
 from app.integrations import dispatch_event, get_config_value
@@ -307,6 +308,19 @@ def update_task_status(
         _enforce_wip_limit(db, proj.id, payload.kanban_status, task.id)
     task.kanban_status = payload.kanban_status
     check_and_emit_project_alerts(db, proj)
+    triggered_rules = run_automations_for_event(
+        db,
+        trigger_event="TASK_STATUS_CHANGED",
+        project_id=proj.id,
+        context={
+            "task_id": task.id,
+            "task_title": task.title,
+            "milestone_id": task.milestone_id,
+            "from_status": prev,
+            "to_status": task.kanban_status,
+            "summary": f"Tarea {proj.project_code}-T{task.id} ({task.title}) cambió {prev} → {task.kanban_status}",
+        },
+    )
     log_audit(
         db,
         entity_type="WBS_TASK",
@@ -318,7 +332,7 @@ def update_task_status(
         new_state=task.kanban_status,
     )
     db.commit()
-    return {"id": task.id, "kanban_status": task.kanban_status}
+    return {"id": task.id, "kanban_status": task.kanban_status, "automations_triggered": triggered_rules}
 
 
 @router.patch("/tasks/{task_id}")
