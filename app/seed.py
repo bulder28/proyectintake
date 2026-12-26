@@ -699,6 +699,8 @@ def ensure_multi_department_workspaces(db: Session) -> None:
 
 def ensure_jira_pro_seed_data(db: Session) -> None:
     """Semilla idempotente para Mejoras Jira Pro: prioridades/componentes en tareas, formularios departamentales, Wiki y OKRs."""
+    if get_config_value(db, "disable_demo_user_seed", False):
+        return
     from app.models import CustomForm, KnowledgeArticle, OkrProjectLink, StrategicOkr
 
     # 1. Completar prioridades y componentes en tareas existentes que aún no tengan componente
