@@ -1,9 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 48" fill="none" role="img" aria-label="STULZ">
-  <!-- STULZ Precision Mark (White/Cyan for Corporate Navy Header) -->
-  <rect x="2" y="6" width="36" height="36" rx="7" fill="rgba(255,255,255,0.14)" stroke="rgba(0,174,239,0.65)" stroke-width="1.4"/>
-  <path d="M10 17.5H30M10 24H26M10 30.5H30" stroke="#38BDF8" stroke-width="2.6" stroke-linecap="round"/>
-  <circle cx="30" cy="24" r="2.2" fill="#FFFFFF"/>
-  <!-- STULZ Corporate Wordmark -->
-  <text x="48" y="32" font-family="'Segoe UI', Arial, Helvetica, sans-serif" font-size="25" font-weight="900" letter-spacing="2.8" fill="#FFFFFF">STULZ</text>
-  <rect x="48" y="36.5" width="108" height="2.4" rx="1.2" fill="#38BDF8"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 218 48" fill="none" role="img" aria-label="STULZ">
+  <!-- STULZ Red Emblem + Pure White Wordmark for Dark Industrial Headers -->
+  <rect x="2" y="6" width="38" height="36" rx="4" fill="#E30613"/>
+  <path d="M10 17H32M10 24H27M10 31H32" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="square"/>
+  <rect x="29" y="22" width="4" height="4" fill="#FFFFFF"/>
+  <text x="50" y="33" font-family="'Segoe UI', Arial, Helvetica, sans-serif" font-size="27" font-weight="900" letter-spacing="3.2" fill="#FFFFFF">STULZ</text>
+  <rect x="50" y="38" width="118" height="2.6" fill="#E30613"/>
 </svg>

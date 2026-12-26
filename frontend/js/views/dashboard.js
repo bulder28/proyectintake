@@ -3,7 +3,7 @@
 import { apiFetch } from '../api.js';
 import { PHASE_LABELS, ROLE_LABELS, escapeHtml, getInitials, navigate, showToast, state } from '../app.js';
 
-function renderSparkline(points, strokeColor = '#004B87') {
+function renderSparkline(points, strokeColor = '#E30613') {
   if (!points.length) return '';
   const max = Math.max(...points, 1);
   const w = 78;
@@ -153,21 +153,21 @@ export async function renderDashboard(root, actionsEl) {
 
     <!-- 4 TARJETAS KPI EJECUTIVAS CON ACENTO SUPERIOR Y NUMERALES TABULARES -->
     <div class="grid grid-4 mb-16">
-      <div class="stulz-kpi-card accent-blue">
+      <div class="stulz-kpi-card accent-red">
         <div class="stulz-kpi-top">
           <span class="stulz-kpi-label">Proyectos Activos</span>
-          <span class="badge badge-blue">Cartera</span>
+          <span class="badge badge-red">Cartera</span>
         </div>
         <div class="stulz-kpi-body">
           <div>
             <div class="stulz-kpi-val">${k.active_projects}<span class="stulz-kpi-unit"> / ${k.active_projects + k.closed_projects}</span></div>
             <div class="stulz-kpi-meta">⚡ ${k.fast_track_count} Ligero · 🏛️ ${k.full_flow_count} Completo</div>
           </div>
-          ${renderSparkline([1, Math.max(1, k.active_projects), k.active_projects + k.closed_projects], '#004B87')}
+          ${renderSparkline([1, Math.max(1, k.active_projects), k.active_projects + k.closed_projects], '#E30613')}
         </div>
       </div>
 
-      <div class="stulz-kpi-card ${burnPct >= 100 ? 'accent-red' : burnPct >= 85 ? 'accent-amber' : 'accent-green'}">
+      <div class="stulz-kpi-card ${burnPct >= 100 ? 'accent-red' : burnPct >= 85 ? 'accent-amber' : 'accent-steel'}">
         <div class="stulz-kpi-top">
           <span class="stulz-kpi-label">Ejecución de Horas</span>
           <span class="badge ${burnPct >= 100 ? 'badge-red' : burnPct >= 85 ? 'badge-amber' : 'badge-green'}">${burnPct >= 85 ? '▲ Revisar' : '✓ En meta'}</span>
@@ -177,11 +177,11 @@ export async function renderDashboard(root, actionsEl) {
             <div class="stulz-kpi-val">${burnPct}<span class="stulz-kpi-unit">%</span></div>
             <div class="stulz-kpi-meta">${totalActH}h reales de ${totalBaseH}h base</div>
           </div>
-          ${renderSparkline([12, 28, Math.min(burnPct, 100)], burnPct >= 85 ? '#DC2626' : '#059669')}
+          ${renderSparkline([12, 28, Math.min(burnPct, 100)], burnPct >= 85 ? '#E30613' : '#181C22')}
         </div>
       </div>
 
-      <div class="stulz-kpi-card accent-cyan">
+      <div class="stulz-kpi-card accent-steel">
         <div class="stulz-kpi-top">
           <span class="stulz-kpi-label">Capacidad Semanal TI</span>
           <span class="badge ${avgUtil > 100 ? 'badge-red' : avgUtil >= 85 ? 'badge-amber' : 'badge-green'}">${avgUtil > 100 ? '⛔ Llena' : '✓ Óptima'}</span>
@@ -191,11 +191,11 @@ export async function renderDashboard(root, actionsEl) {
             <div class="stulz-kpi-val">${avgUtil}<span class="stulz-kpi-unit">%</span></div>
             <div class="stulz-kpi-meta">Tope: ${devLoad?.weekly_capacity_hours || 35}h/semana</div>
           </div>
-          ${renderSparkline(utilSeries, '#009FE3')}
+          ${renderSparkline(utilSeries, '#374151')}
         </div>
       </div>
 
-      <div class="stulz-kpi-card accent-purple">
+      <div class="stulz-kpi-card accent-red">
         <div class="stulz-kpi-top">
           <span class="stulz-kpi-label">Admisión Pendiente</span>
           <span class="badge ${k.pending_intakes > 0 ? 'badge-amber' : 'badge-green'}">${k.pending_intakes > 0 ? '⏳ En curso' : '✓ Al día'}</span>
@@ -205,7 +205,7 @@ export async function renderDashboard(root, actionsEl) {
             <div class="stulz-kpi-val">${k.pending_intakes}<span class="stulz-kpi-unit"> / ${k.total_intakes}</span></div>
             <div class="stulz-kpi-meta">${k.open_alerts} alerta(s) activa(s)</div>
           </div>
-          ${renderSparkline([k.total_intakes, k.pending_intakes, k.active_projects], '#6366F1')}
+          ${renderSparkline([k.total_intakes, k.pending_intakes, k.active_projects], '#E30613')}
         </div>
       </div>
     </div>
@@ -226,7 +226,7 @@ export async function renderDashboard(root, actionsEl) {
                   ([ph, cnt]) => `
                 <div class="hbar-row">
                   <span style="font-weight:600;">${escapeHtml(PHASE_LABELS[ph] || ph)}</span>
-                  <div class="hbar-track"><div class="hbar-fill" style="width:${Math.round((cnt / maxPhaseCount) * 100)}%;background:linear-gradient(90deg,#004B87,#009FE3);"></div></div>
+                  <div class="hbar-track"><div class="hbar-fill" style="width:${Math.round((cnt / maxPhaseCount) * 100)}%;background:linear-gradient(90deg,#B90510,#E30613);"></div></div>
                   <strong style="text-align:right;font-variant-numeric:tabular-nums;">${cnt}</strong>
                 </div>`
                 )

@@ -1549,3 +1549,288 @@ textarea { min-height: 70px; resize: vertical; }
   background: #111827;
   border-color: #334155;
 }
+
+
+/* ==================== STULZ INDUSTRIAL RED & WHITE OVERRIDE ==================== */
+:root {
+  --stulz-red: #E30613;
+  --stulz-red-dark: #B80510;
+  --stulz-red-soft: #FDECEC;
+  --stulz-steel: #181C22;
+  --stulz-steel-mid: #2C323B;
+  --color-primary: #E30613;
+  --color-primary-hover: #B80510;
+  --color-primary-soft: #FDECEC;
+  --color-primary-text: #B80510;
+  --color-focus-ring: #E30613;
+  --blue: #E30613;
+  --blue-hover: #B80510;
+  --blue-soft: #FDECEC;
+  --blue-text: #B80510;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #F3F4F6;
+  --color-surface-hover: #E5E7EB;
+  --color-border: #D5D9E0;
+  --color-border-strong: #9CA3AF;
+  --color-text-primary: #111317;
+  --color-text-secondary: #374151;
+  --color-text-muted: #6B7280;
+  --bg-page: #ECEEF2;
+  --bg-canvas: #ECEEF2;
+  --radius: 4px;
+}
+
+[data-theme="dark"] {
+  --color-primary: #FF2432;
+  --color-primary-hover: #E30613;
+  --color-primary-soft: rgba(227, 6, 19, 0.18);
+  --color-primary-text: #FF6B74;
+  --blue: #FF2432;
+  --blue-hover: #E30613;
+  --blue-soft: rgba(227, 6, 19, 0.18);
+  --blue-text: #FF6B74;
+  --color-surface: #16191F;
+  --color-surface-subtle: #1F242D;
+  --color-surface-hover: #2A303B;
+  --color-border: #2D333F;
+  --color-border-strong: #464E5E;
+  --color-text-primary: #F3F4F6;
+  --color-text-secondary: #D1D5DB;
+  --color-text-muted: #9CA3AF;
+  --bg-page: #0E1014;
+  --bg-canvas: #0E1014;
+}
+
+/* Logos claro / oscuro */
+.logo-dark-only { display: none !important; }
+[data-theme="dark"] .logo-light-only { display: none !important; }
+[data-theme="dark"] .logo-dark-only { display: block !important; }
+
+/* Barra Superior Industrial STULZ: Blanco puro + Banda Roja Corporativa 4px */
+.stulz-topbar {
+  background: #FFFFFF !important;
+  border-top: 4px solid #E30613 !important;
+  border-bottom: 1px solid #D5D9E0 !important;
+  box-shadow: 0 2px 6px rgba(17, 19, 23, 0.06) !important;
+  color: #111317 !important;
+  height: 60px;
+}
+[data-theme="dark"] .stulz-topbar {
+  background: #16191F !important;
+  border-bottom-color: #2D333F !important;
+  color: #F3F4F6 !important;
+}
+.stulz-brand-divider {
+  background: #D5D9E0 !important;
+}
+[data-theme="dark"] .stulz-brand-divider {
+  background: #374151 !important;
+}
+.stulz-topbar .jira-brand-name {
+  color: #111317 !important;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  font-size: 12.5px;
+}
+[data-theme="dark"] .stulz-topbar .jira-brand-name {
+  color: #FFFFFF !important;
+}
+.stulz-app-sub {
+  color: #E30613 !important;
+  font-weight: 800;
+}
+.topbar-icon-light {
+  color: #374151 !important;
+  border-radius: 4px !important;
+}
+.topbar-icon-light:hover {
+  background: #F3F4F6 !important;
+  color: #E30613 !important;
+}
+[data-theme="dark"] .topbar-icon-light {
+  color: #D1D5DB !important;
+}
+[data-theme="dark"] .topbar-icon-light:hover {
+  background: #2A303B !important;
+  color: #FF4D58 !important;
+}
+.is-fullscreen-active {
+  background: #FDECEC !important;
+  color: #E30613 !important;
+  border: 1px solid #E30613 !important;
+}
+
+.stulz-topbar .btn-jira-create {
+  background: #E30613 !important;
+  color: #FFFFFF !important;
+  border-radius: 4px !important;
+  text-transform: uppercase;
+  font-size: 12px;
+  letter-spacing: 0.5px;
+}
+.stulz-topbar .btn-jira-create:hover {
+  background: #B80510 !important;
+}
+.stulz-topbar .global-search-input {
+  background: #F3F4F6 !important;
+  border: 1px solid #D5D9E0 !important;
+  color: #111317 !important;
+  border-radius: 4px !important;
+}
+.stulz-topbar .global-search-input::placeholder {
+  color: #6B7280 !important;
+}
+.stulz-topbar .global-search-input:focus {
+  background: #FFFFFF !important;
+  border-color: #E30613 !important;
+  box-shadow: 0 0 0 2px rgba(227, 6, 19, 0.16) !important;
+}
+[data-theme="dark"] .stulz-topbar .global-search-input {
+  background: #0E1014 !important;
+  border-color: #374151 !important;
+  color: #F3F4F6 !important;
+}
+.stulz-topbar .search-icon {
+  color: #6B7280 !important;
+}
+.stulz-topbar .role-switcher-wrap {
+  background: #F3F4F6 !important;
+  border: 1px solid #D5D9E0 !important;
+  border-radius: 4px !important;
+}
+[data-theme="dark"] .stulz-topbar .role-switcher-wrap {
+  background: #1F242D !important;
+  border-color: #374151 !important;
+}
+.stulz-topbar .top-role-select,
+.stulz-topbar #user-session-label {
+  color: #111317 !important;
+}
+[data-theme="dark"] .stulz-topbar .top-role-select,
+[data-theme="dark"] .stulz-topbar #user-session-label {
+  color: #F3F4F6 !important;
+}
+.stulz-topbar .btn-guide-top {
+  background: #F3F4F6 !important;
+  border: 1px solid #D5D9E0 !important;
+  color: #374151 !important;
+  border-radius: 4px !important;
+}
+.stulz-topbar .btn-guide-top.active {
+  background: #FFF7ED !important;
+  border-color: #EA580C !important;
+  color: #9A3412 !important;
+}
+.stulz-topbar .btn-ai-top {
+  background: #181C22 !important;
+  color: #FFFFFF !important;
+  border: 1px solid #E30613 !important;
+  border-radius: 4px !important;
+  box-shadow: none !important;
+}
+.stulz-topbar .btn-ai-top:hover {
+  background: #E30613 !important;
+}
+
+/* Estética Industrial: bordes precisos (4px), contraste alto, micro-trama técnica */
+.card, .stulz-panel, .stulz-kpi-card, .stulz-alerts-strip, .btn {
+  border-radius: 4px !important;
+}
+.proj-avatar, .avatar-blue {
+  background: #E30613 !important;
+}
+.stulz-hero-card {
+  background: #FFFFFF !important;
+  color: #111317 !important;
+  border: 1px solid #D5D9E0 !important;
+  border-left: 6px solid #E30613 !important;
+  border-radius: 4px !important;
+  box-shadow: 0 2px 6px rgba(17, 19, 23, 0.05) !important;
+  background-image: radial-gradient(#E5E7EB 1px, transparent 1px) !important;
+  background-size: 16px 16px !important;
+}
+[data-theme="dark"] .stulz-hero-card {
+  background: #16191F !important;
+  color: #F3F4F6 !important;
+  border-color: #2D333F !important;
+  border-left: 6px solid #E30613 !important;
+  background-image: radial-gradient(#242934 1px, transparent 1px) !important;
+  background-size: 16px 16px !important;
+}
+.stulz-hero-eyebrow {
+  color: #E30613 !important;
+  font-family: 'Cascadia Code', Consolas, monospace;
+}
+.stulz-hero-title {
+  color: #111317 !important;
+  font-weight: 900;
+  letter-spacing: -0.3px;
+}
+[data-theme="dark"] .stulz-hero-title {
+  color: #FFFFFF !important;
+}
+.stulz-hero-sub {
+  color: #4B5563 !important;
+}
+[data-theme="dark"] .stulz-hero-sub {
+  color: #9CA3AF !important;
+}
+.stulz-health-pill {
+  background: #181C22 !important;
+  color: #FFFFFF !important;
+  border: 1px solid #2C323B !important;
+  border-top: 3px solid #10B981 !important;
+  border-radius: 4px !important;
+}
+.stulz-health-pill.warn { border-top-color: #F59E0B !important; }
+.stulz-health-pill.danger { border-top-color: #E30613 !important; }
+
+.stulz-kpi-card {
+  border-top: 3px solid #181C22 !important;
+}
+.stulz-kpi-card.accent-red { border-top-color: #E30613 !important; }
+.stulz-kpi-card.accent-steel { border-top-color: #181C22 !important; }
+.stulz-kpi-card.accent-amber { border-top-color: #D97706 !important; }
+[data-theme="dark"] .stulz-kpi-card.accent-steel { border-top-color: #9CA3AF !important; }
+
+.help-guide-card {
+  background: #FFFFFF !important;
+  border: 1px solid #D5D9E0 !important;
+  border-left: 4px solid #E30613 !important;
+  border-radius: 4px !important;
+}
+[data-theme="dark"] .help-guide-card {
+  background: #16191F !important;
+  border-color: #2D333F !important;
+  border-left: 4px solid #E30613 !important;
+}
+.help-guide-badge {
+  background: #E30613 !important;
+  border-radius: 3px !important;
+}
+.help-guide-role {
+  background: #F3F4F6 !important;
+  color: #111317 !important;
+}
+[data-theme="dark"] .help-guide-role {
+  background: #1F242D !important;
+  color: #F3F4F6 !important;
+}
+.help-term-pill {
+  border-color: #D5D9E0 !important;
+  color: #B80510 !important;
+  border-radius: 3px !important;
+}
+.badge-blue {
+  background: #FDECEC !important;
+  color: #B80510 !important;
+  border: 1px solid rgba(227, 6, 19, 0.22);
+}
+[data-theme="dark"] .badge-blue {
+  background: rgba(227, 6, 19, 0.18) !important;
+  color: #FF8088 !important;
+}
+.ai-msg-user {
+  background: #E30613 !important;
+}

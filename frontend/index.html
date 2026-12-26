@@ -13,11 +13,12 @@
     <div class="topbar-left">
       <button class="icon-btn topbar-icon-light" id="btn-toggle-sidebar" aria-label="Contraer o expandir barra lateral" title="Contraer o expandir barra lateral">☰</button>
       <a class="jira-brand stulz-brand" id="brand-home" href="#dashboard" aria-label="STULZ ProyectIntake Inicio">
-        <img src="/static/assets/stulz-logo-white.svg" alt="STULZ" class="stulz-header-logo" />
+        <img src="/static/assets/stulz-logo.svg" alt="STULZ" class="stulz-header-logo logo-light-only" />
+        <img src="/static/assets/stulz-logo-white.svg" alt="STULZ" class="stulz-header-logo logo-dark-only" />
         <span class="stulz-brand-divider" aria-hidden="true"></span>
         <span class="stulz-app-badge">
           <span class="jira-brand-name">ProyectIntake</span>
-          <span class="stulz-app-sub">PMO &amp; Ingeniería</span>
+          <span class="stulz-app-sub">Panel Industrial · PMO</span>
         </span>
       </a>
 
@@ -37,6 +38,7 @@
       <button class="btn-ai-top" id="btn-open-ai" type="button" aria-label="Abrir Agente IA Copiloto" title="Abrir Agente IA real con acceso en vivo al proyecto">✨ Agente IA</button>
 
       <button class="icon-btn topbar-icon-light" id="btn-help-center" type="button" aria-label="Abrir tour rápido y glosario" title="Tour rápido en 5 pasos y Glosario">❓</button>
+      <button class="icon-btn topbar-icon-light" id="btn-toggle-fullscreen" type="button" aria-label="Pantalla completa" title="Pantalla completa (F11 / Esc)">⛶</button>
       <button class="icon-btn topbar-icon-light" id="btn-toggle-theme" type="button" aria-label="Cambiar tema claro u oscuro" title="Alternar tema Claro / Oscuro">🌓</button>
 
       <button class="icon-btn topbar-icon-light notif-btn" id="btn-notif-bell" aria-label="Ver alertas y notificaciones" title="Alertas y notificaciones">
@@ -172,11 +174,11 @@
   <!-- Puerta de Autenticación Corporativa (Activa automáticamente cuando APP_ENV=production) -->
   <div id="login-gate" class="modal-backdrop hidden" style="z-index:2000;background:rgba(9,30,66,0.72);">
     <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="login-gate-title" style="max-width:420px;">
-      <div class="modal-header" style="background:linear-gradient(135deg,#002B54,#004B87);color:#fff;border-radius:10px 10px 0 0;">
+      <div class="modal-header" style="background:#181C22;border-top:4px solid #E30613;color:#fff;border-radius:6px 6px 0 0;">
         <div>
           <img src="/static/assets/stulz-logo-white.svg" alt="STULZ" style="height:28px;margin-bottom:6px;display:block;" />
           <h3 id="login-gate-title" style="color:#fff;margin:0;">Acceso Corporativo · ProyectIntake</h3>
-          <div style="font-size:12px;color:rgba(255,255,255,0.8);">Modo Producción Endurecido (Bearer Auth · PBKDF2-SHA256)</div>
+          <div style="font-size:12px;color:rgba(255,255,255,0.78);">Modo Producción Endurecido (Bearer Auth · PBKDF2-SHA256)</div>
         </div>
       </div>
       <div class="modal-body">

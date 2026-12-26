@@ -706,6 +706,29 @@ async function bootstrap() {
     applyTheme(cur === 'dark' ? 'light' : 'dark');
   });
 
+  // Botón Pantalla Completa (modo panel industrial HMI)
+  const fsBtn = document.getElementById('btn-toggle-fullscreen');
+  const syncFsBtn = () => {
+    if (!fsBtn) return;
+    const isFs = Boolean(document.fullscreenElement);
+    fsBtn.textContent = isFs ? '🗗' : '⛶';
+    fsBtn.title = isFs ? 'Salir de pantalla completa (Esc)' : 'Ver a pantalla completa';
+    fsBtn.classList.toggle('is-fullscreen-active', isFs);
+  };
+  fsBtn?.addEventListener('click', async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      showToast('El navegador bloqueó el modo pantalla completa', 'info');
+    }
+  });
+  document.addEventListener('fullscreenchange', syncFsBtn);
+  syncFsBtn();
+
   document.getElementById('btn-toggle-guide')?.addEventListener('click', () => {
     setGuideModeEnabled(!isGuideModeEnabled());
     syncGuideToggleButton();
