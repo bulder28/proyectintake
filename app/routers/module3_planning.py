@@ -31,7 +31,9 @@ from app.rules import (
     SDLC_PHASES,
     classify_dependency_risk,
     classify_inherited_risk,
+    compute_critical_path,
     compute_developer_weekly_load,
+    simulate_schedule_shift,
 )
 
 router = APIRouter(
@@ -80,6 +82,11 @@ class DependencyCreate(BaseModel):
     predecessor_task_id: int
     successor_task_id: int
     dependency_type: str = "FS"
+
+
+class WhatIfSimulationRequest(BaseModel):
+    task_id: int
+    shift_days: int = Field(..., ge=-90, le=180)
 
 
 class BudgetLineCreate(BaseModel):
@@ -166,8 +173,10 @@ def get_planning_package(project_id: int, user: User = Depends(get_current_user)
 
     total_budget_cost = round(sum(b.estimated_subtotal for b in budget), 2)
     total_budget_hours = round(sum(b.estimated_hours for b in budget if b.line_type != "INFRASTRUCTURE"), 2)
+    cpm = compute_critical_path(tasks, deps)
 
     return {
+        "cpm": cpm,
         "methodology": {
             "delivery_methodology": proj.delivery_methodology,
             "sprint_length_weeks": proj.sprint_length_weeks,
@@ -467,18 +476,142 @@ def create_dependency(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    require_roles(user, ["INTERNAL_DEVELOPER"], "definir dependencias entre tareas")
+    require_roles(user, ["INTERNAL_DEVELOPER", "PMO_EXECUTIVE"], "definir dependencias entre tareas")
+    proj = _get_proj(db, project_id)
     if payload.predecessor_task_id == payload.successor_task_id:
         raise HTTPException(status_code=400, detail="Una tarea no puede depender de sí misma.")
+    t_pred = db.get(WbsTask, payload.predecessor_task_id)
+    t_succ = db.get(WbsTask, payload.successor_task_id)
+    if not t_pred or not t_succ or t_pred.project_id != proj.id or t_succ.project_id != proj.id:
+        raise HTTPException(status_code=404, detail="Ambas tareas deben existir dentro del proyecto activo.")
+    dtype = payload.dependency_type.upper()
+    if dtype not in ("FS", "SS", "FF"):
+        raise HTTPException(status_code=400, detail="Tipo de dependencia inválido. Use FS, SS o FF.")
+
+    existing_tasks = db.scalars(select(WbsTask).where(WbsTask.project_id == proj.id)).all()
+    tids = [t.id for t in existing_tasks]
+    existing_deps = db.scalars(select(TaskDependency).where(TaskDependency.successor_task_id.in_(tids))).all() if tids else []
+    if any(d.predecessor_task_id == t_pred.id and d.successor_task_id == t_succ.id for d in existing_deps):
+        raise HTTPException(status_code=409, detail="Esa dependencia ya existe entre ambas tareas.")
+
     dep = TaskDependency(
-        predecessor_task_id=payload.predecessor_task_id,
-        successor_task_id=payload.successor_task_id,
-        dependency_type=payload.dependency_type,
+        predecessor_task_id=t_pred.id,
+        successor_task_id=t_succ.id,
+        dependency_type=dtype,
     )
+    # Validar que no crea un ciclo circular en el grafo
+    if compute_critical_path(existing_tasks, [*existing_deps, dep])["has_cycle"]:
+        raise HTTPException(status_code=400, detail="Dependencia rechazada: crearía un bucle circular entre tareas.")
+
     db.add(dep)
     db.commit()
     db.refresh(dep)
-    return {"id": dep.id}
+    return {"id": dep.id, "predecessor_task_id": dep.predecessor_task_id, "successor_task_id": dep.successor_task_id, "dependency_type": dep.dependency_type}
+
+
+@router.delete("/dependencies/{dep_id}")
+def delete_dependency(
+    project_id: int,
+    dep_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    require_roles(user, ["INTERNAL_DEVELOPER", "PMO_EXECUTIVE"], "eliminar dependencias entre tareas")
+    proj = _get_proj(db, project_id)
+    dep = db.get(TaskDependency, dep_id)
+    if not dep:
+        raise HTTPException(status_code=404, detail="Dependencia no encontrada.")
+    t_succ = db.get(WbsTask, dep.successor_task_id)
+    if not t_succ or t_succ.project_id != proj.id:
+        raise HTTPException(status_code=404, detail="La dependencia no pertenece a este proyecto.")
+    db.delete(dep)
+    db.commit()
+    return {"status": "deleted", "id": dep_id}
+
+
+@router.post("/simulate")
+def simulate_what_if(
+    project_id: int,
+    payload: WhatIfSimulationRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Simulador What-If (Sandbox sin guardar): calcula impacto en Ruta Crítica y propagación en cadena."""
+    proj = _get_proj(db, project_id)
+    tasks = db.scalars(select(WbsTask).where(WbsTask.project_id == proj.id).order_by(WbsTask.start_date, WbsTask.id)).all()
+    tids = [t.id for t in tasks]
+    deps = db.scalars(select(TaskDependency).where(TaskDependency.successor_task_id.in_(tids))).all() if tids else []
+    try:
+        return simulate_schedule_shift(
+            tasks=tasks,
+            dependencies=deps,
+            target_task_id=payload.task_id,
+            shift_days=payload.shift_days,
+            target_go_live=proj.target_go_live_date,
+            feature_freeze=proj.feature_freeze_date,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post("/apply-shift")
+def apply_propagated_shift(
+    project_id: int,
+    payload: WhatIfSimulationRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Aplica al plan oficial un desplazamiento de tarea propagando automáticamente todas sus dependencias."""
+    require_roles(user, ["INTERNAL_DEVELOPER", "PMO_EXECUTIVE"], "reprogramar el cronograma y propagar dependencias")
+    proj = _get_proj(db, project_id)
+    tasks = db.scalars(select(WbsTask).where(WbsTask.project_id == proj.id).order_by(WbsTask.start_date, WbsTask.id)).all()
+    tids = [t.id for t in tasks]
+    deps = db.scalars(select(TaskDependency).where(TaskDependency.successor_task_id.in_(tids))).all() if tids else []
+    try:
+        sim = simulate_schedule_shift(
+            tasks=tasks,
+            dependencies=deps,
+            target_task_id=payload.task_id,
+            shift_days=payload.shift_days,
+            target_go_live=proj.target_go_live_date,
+            feature_freeze=proj.feature_freeze_date,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    tmap = {t.id: t for t in tasks}
+    for item in sim["affected_tasks"]:
+        t = tmap[item["task_id"]]
+        t.start_date = date.fromisoformat(item["new_start"])
+        t.end_date = date.fromisoformat(item["new_end"])
+    db.flush()
+
+    # Validar capacidad semanal consolidada tras propagación si hay desarrollador asignado
+    if proj.assigned_developer_id:
+        load = compute_developer_weekly_load(db, proj.assigned_developer_id)
+        if load["has_overload"]:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Reprogramación bloqueada por sobrecarga semanal del desarrollador en: {', '.join(load['overloaded_weeks'])}.",
+            )
+
+    log_audit(
+        db,
+        entity_type="PROJECT",
+        entity_id=proj.id,
+        project_id=proj.id,
+        action="SCHEDULE_PROPAGATED",
+        actor_id=user.id,
+        metadata={
+            "target_task_id": payload.task_id,
+            "shift_days": payload.shift_days,
+            "affected_count": sim["affected_count"],
+            "project_delay_days": sim["project_delay_days"],
+        },
+    )
+    db.commit()
+    return {"status": "applied", **sim}
 
 
 @router.post("/budget", status_code=status.HTTP_201_CREATED)

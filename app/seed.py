@@ -28,6 +28,7 @@ from app.models import (
     RtmLink,
     Sprint,
     SprintEvent,
+    TaskDependency,
     TimesheetEntry,
     User,
     WbsTask,
@@ -573,9 +574,16 @@ def ensure_multi_department_workspaces(db: Session) -> None:
         db.flush()
         db.add_all([
             WbsTask(project_id=proj_m.id, milestone_id=ms_m1.id, title="Catálogo de activos críticos y criticidad", description="Alta de calderas, compresores y bombas con fichas técnicas.", sdlc_phase="DESIGN", assignee_id=u_mant.id, start_date=today - timedelta(days=3), end_date=today + timedelta(days=2), estimated_hours=10.0, actual_hours=8.0, kanban_status="DONE"),
-            WbsTask(project_id=proj_m.id, milestone_id=ms_m2.id, title="Calendario de gamas preventivas mensuales", description="Generación automática de órdenes semanales por equipo.", sdlc_phase="CODING", assignee_id=u_mant.id, start_date=today + timedelta(days=1), end_date=today + timedelta(days=9), estimated_hours=14.0, actual_hours=5.0, kanban_status="IN_PROGRESS"),
+            WbsTask(project_id=proj_m.id, milestone_id=ms_m2.id, title="Calendario de gamas preventivas mensuales", description="Generación automática de órdenes semanales por equipo.", sdlc_phase="CODING", assignee_id=u_mant.id, start_date=today + timedelta(days=3), end_date=today + timedelta(days=9), estimated_hours=14.0, actual_hours=5.0, kanban_status="IN_PROGRESS"),
             WbsTask(project_id=proj_m.id, milestone_id=ms_m2.id, title="Control de stock mínimo de repuestos críticos", description="Aviso automático cuando falten rodamientos o juntas.", sdlc_phase="TESTING", assignee_id=u_mant.id, start_date=today + timedelta(days=10), end_date=today + timedelta(days=16), estimated_hours=12.0, actual_hours=0.0, kanban_status="READY"),
         ])
+        db.flush()
+        mtasks = db.scalars(select(WbsTask).where(WbsTask.project_id == proj_m.id).order_by(WbsTask.id)).all()
+        if len(mtasks) >= 3:
+            db.add_all([
+                TaskDependency(predecessor_task_id=mtasks[0].id, successor_task_id=mtasks[1].id, dependency_type="FS"),
+                TaskDependency(predecessor_task_id=mtasks[1].id, successor_task_id=mtasks[2].id, dependency_type="FS"),
+            ])
 
     # 2. Departamento y Jefe de Proyectos de Ingeniería
     d_ing = db.scalar(select(Department).where(Department.code == "ING"))
@@ -661,8 +669,27 @@ def ensure_multi_department_workspaces(db: Session) -> None:
         db.flush()
         db.add_all([
             WbsTask(project_id=proj_i.id, milestone_id=ms_i1.id, title="Flujo de aprobación de planos Rev.A → Vigente", description="Bloqueo automático de planos obsoletos con marca de agua.", sdlc_phase="DESIGN", assignee_id=u_ing.id, start_date=today - timedelta(days=2), end_date=today + timedelta(days=5), estimated_hours=14.0, actual_hours=9.0, kanban_status="DONE"),
-            WbsTask(project_id=proj_i.id, milestone_id=ms_i2.id, title="Módulo de certificaciones mensuales de contratistas", description="Comparativa de avance físico vs presupuesto de ingeniería.", sdlc_phase="CODING", assignee_id=u_ing.id, start_date=today + timedelta(days=2), end_date=today + timedelta(days=12), estimated_hours=16.0, actual_hours=6.0, kanban_status="IN_PROGRESS"),
+            WbsTask(project_id=proj_i.id, milestone_id=ms_i2.id, title="Módulo de certificaciones mensuales de contratistas", description="Comparativa de avance físico vs presupuesto de ingeniería.", sdlc_phase="CODING", assignee_id=u_ing.id, start_date=today + timedelta(days=6), end_date=today + timedelta(days=12), estimated_hours=16.0, actual_hours=6.0, kanban_status="IN_PROGRESS"),
             WbsTask(project_id=proj_i.id, milestone_id=ms_i2.id, title="Panel de entregas y memorias técnicas por expediente", description="Checklist de documentación final As-Built.", sdlc_phase="TESTING", assignee_id=u_ing.id, start_date=today + timedelta(days=13), end_date=today + timedelta(days=21), estimated_hours=14.0, actual_hours=0.0, kanban_status="READY"),
         ])
+        db.flush()
+        itasks = db.scalars(select(WbsTask).where(WbsTask.project_id == proj_i.id).order_by(WbsTask.id)).all()
+        if len(itasks) >= 3:
+            db.add_all([
+                TaskDependency(predecessor_task_id=itasks[0].id, successor_task_id=itasks[1].id, dependency_type="FS"),
+                TaskDependency(predecessor_task_id=itasks[1].id, successor_task_id=itasks[2].id, dependency_type="FS"),
+            ])
+
+    # Asegurar dependencias de ejemplo en proyectos ya existentes que no tengan ninguna
+    for pcode in ("PRJ-2026-0001", "PRJ-2026-MANT", "PRJ-2026-ING"):
+        p_obj = db.scalar(select(Project).where(Project.project_code == pcode))
+        if not p_obj:
+            continue
+        ptasks = db.scalars(select(WbsTask).where(WbsTask.project_id == p_obj.id).order_by(WbsTask.id)).all()
+        tids = [t.id for t in ptasks]
+        if len(ptasks) >= 2 and not db.scalar(select(TaskDependency).where(TaskDependency.successor_task_id.in_(tids)).limit(1)):
+            db.add(TaskDependency(predecessor_task_id=ptasks[0].id, successor_task_id=ptasks[1].id, dependency_type="FS"))
+            if len(ptasks) >= 3:
+                db.add(TaskDependency(predecessor_task_id=ptasks[1].id, successor_task_id=ptasks[2].id, dependency_type="FS"))
 
     db.commit()

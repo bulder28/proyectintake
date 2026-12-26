@@ -1420,6 +1420,64 @@ def test_multi_user_workspace_isolation_and_user_admin(test_env):
     assert c.get(f"/api/projects/{mant_pid}/overview", headers=prod_hdr).status_code == 403
 
 
+def test_cpm_critical_path_dependency_propagation_and_whatif(test_env):
+    """Bloque 1: verifica cálculo matemático CPM (holgura 0), bloqueo de ciclos, simulación What-If sin guardar y propagación en cadena al aplicar."""
+    c = test_env["client"]
+    mant_h = test_env["mant_hdr"]
+    pmo_h = test_env["pmo_hdr"]
+
+    d_mant = c.get("/api/dashboard", headers=mant_h).json()
+    pid = d_mant["projects"][0]["id"]
+
+    # 1. GET /planning incluye CPM real y dependencias FS sembradas
+    plan = c.get(f"/api/projects/{pid}/planning", headers=mant_h).json()
+    cpm = plan["cpm"]
+    tasks = plan["tasks"]
+    assert len(tasks) == 3
+    assert len(plan["dependencies"]) == 2
+    assert cpm["has_cycle"] is False
+    assert len(cpm["critical_task_ids"]) >= 1
+    first_tid = tasks[0]["id"]
+    last_tid = tasks[-1]["id"]
+    orig_last_end = tasks[-1]["end_date"]
+
+    # 2. Intento de crear dependencia circular (última -> primera) bloqueado con HTTP 400
+    r_cyc = c.post(
+        f"/api/projects/{pid}/planning/dependencies",
+        headers=pmo_h,
+        json={"predecessor_task_id": last_tid, "successor_task_id": first_tid, "dependency_type": "FS"},
+    )
+    assert r_cyc.status_code == 400
+
+    # 3. Simulador What-If (+5 días en primera tarea) propaga en cadena a las 3 tareas SIN alterar BD
+    r_sim = c.post(
+        f"/api/projects/{pid}/planning/simulate",
+        headers=mant_h,
+        json={"task_id": first_tid, "shift_days": 5},
+    )
+    assert r_sim.status_code == 200
+    sim = r_sim.json()
+    assert sim["affected_count"] == 3
+    assert sim["project_delay_days"] == 5
+
+    # Verificar que la BD real NO se modificó durante el Sandbox What-If
+    after_sim = c.get(f"/api/projects/{pid}/planning", headers=mant_h).json()
+    assert after_sim["tasks"][-1]["end_date"] == orig_last_end
+
+    # 4. Aplicar y propagar al plan oficial (PMO) -> las 3 tareas se desplazan en cadena en BD
+    r_apply = c.post(
+        f"/api/projects/{pid}/planning/apply-shift",
+        headers=pmo_h,
+        json={"task_id": first_tid, "shift_days": 5},
+    )
+    assert r_apply.status_code == 200
+    assert r_apply.json()["status"] == "applied"
+
+    after_apply = c.get(f"/api/projects/{pid}/planning", headers=mant_h).json()
+    assert after_apply["tasks"][-1]["end_date"] == sim["simulated_end_date"]
+
+
+
 
 
 

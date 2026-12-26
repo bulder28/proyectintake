@@ -670,3 +670,243 @@ def evaluate_project_next_gate(db: Session, project: Project) -> dict[str, Any]:
         "can_advance": next_phase is not None and len(blockers) == 0,
         "blockers": blockers,
     }
+
+
+
+# ==============================================================================
+# BLOQUE 1 · MOTOR DE RUTA CRÍTICA (CPM), PROPAGACIÓN DE DEPENDENCIAS Y WHAT-IF
+# ==============================================================================
+
+def _task_duration_days(start_d: date, end_d: date) -> int:
+    return max(1, (end_d - start_d).days + 1)
+
+
+def compute_critical_path(tasks: list[Any], dependencies: list[Any]) -> dict[str, Any]:
+    """Calcula la Ruta Crítica matemática (CPM: ES, EF, LS, LF, Holgura) sobre tareas EDT y dependencias FS/SS/FF."""
+    if not tasks:
+        return {
+            "project_start": None,
+            "project_end": None,
+            "total_duration_days": 0,
+            "critical_task_ids": [],
+            "has_cycle": False,
+            "tasks_cpm": {},
+        }
+
+    tmap = {t.id: t for t in tasks}
+    tids = list(tmap.keys())
+    valid_deps = [
+        d for d in dependencies
+        if d.predecessor_task_id in tmap and d.successor_task_id in tmap and d.predecessor_task_id != d.successor_task_id
+    ]
+
+    preds: dict[int, list[tuple[int, str]]] = {tid: [] for tid in tids}
+    succs: dict[int, list[tuple[int, str]]] = {tid: [] for tid in tids}
+    indeg: dict[int, int] = {tid: 0 for tid in tids}
+
+    for d in valid_deps:
+        dtype = (d.dependency_type or "FS").upper()
+        preds[d.successor_task_id].append((d.predecessor_task_id, dtype))
+        succs[d.predecessor_task_id].append((d.successor_task_id, dtype))
+        indeg[d.successor_task_id] += 1
+
+    # Orden topológico (Kahn) para detectar ciclos
+    queue = [tid for tid in tids if indeg[tid] == 0]
+    topo: list[int] = []
+    while queue:
+        u = queue.pop(0)
+        topo.append(u)
+        for v, _ in succs[u]:
+            indeg[v] -= 1
+            if indeg[v] == 0:
+                queue.append(v)
+
+    has_cycle = len(topo) != len(tids)
+    if has_cycle:
+        topo = sorted(tids, key=lambda x: (tmap[x].start_date, x))
+
+    project_origin = min(t.start_date for t in tasks)
+
+    def _d2i(d: date) -> int:
+        return (d - project_origin).days
+
+    def _i2d(i: int) -> date:
+        return project_origin + timedelta(days=i)
+
+    dur = {tid: _task_duration_days(tmap[tid].start_date, tmap[tid].end_date) for tid in tids}
+
+    # Forward Pass (ES / EF en días relativos al inicio del proyecto)
+    es: dict[int, int] = {}
+    ef: dict[int, int] = {}
+    for tid in topo:
+        sched_start = _d2i(tmap[tid].start_date)
+        earliest = sched_start
+        for pid, dtype in preds[tid]:
+            if pid not in ef:
+                continue
+            if dtype == "FS":
+                earliest = max(earliest, ef[pid] + 1)
+            elif dtype == "SS":
+                earliest = max(earliest, es[pid])
+            elif dtype == "FF":
+                earliest = max(earliest, ef[pid] - dur[tid] + 1)
+        es[tid] = earliest
+        ef[tid] = earliest + dur[tid] - 1
+
+    project_end_idx = max(ef.values())
+
+    # Backward Pass (LS / LF)
+    ls: dict[int, int] = {}
+    lf: dict[int, int] = {}
+    for tid in reversed(topo):
+        latest_finish = project_end_idx
+        for sid, dtype in succs[tid]:
+            if sid not in ls:
+                continue
+            if dtype == "FS":
+                latest_finish = min(latest_finish, ls[sid] - 1)
+            elif dtype == "SS":
+                latest_finish = min(latest_finish, ls[sid] + dur[tid] - 1)
+            elif dtype == "FF":
+                latest_finish = min(latest_finish, lf[sid])
+        lf[tid] = latest_finish
+        ls[tid] = latest_finish - dur[tid] + 1
+
+    tasks_cpm: dict[int, dict[str, Any]] = {}
+    critical_ids: list[int] = []
+    for tid in topo:
+        slack = max(0, ls[tid] - es[tid])
+        is_crit = slack == 0
+        if is_crit:
+            critical_ids.append(tid)
+        tasks_cpm[tid] = {
+            "task_id": tid,
+            "duration_days": dur[tid],
+            "early_start": str(_i2d(es[tid])),
+            "early_finish": str(_i2d(ef[tid])),
+            "late_start": str(_i2d(ls[tid])),
+            "late_finish": str(_i2d(lf[tid])),
+            "slack_days": slack,
+            "is_critical": is_crit,
+            "predecessor_ids": [p for p, _ in preds[tid]],
+            "successor_ids": [s for s, _ in succs[tid]],
+        }
+
+    return {
+        "project_start": str(project_origin),
+        "project_end": str(_i2d(project_end_idx)),
+        "total_duration_days": project_end_idx + 1,
+        "critical_task_ids": critical_ids,
+        "has_cycle": has_cycle,
+        "tasks_cpm": tasks_cpm,
+    }
+
+
+def simulate_schedule_shift(
+    tasks: list[Any],
+    dependencies: list[Any],
+    target_task_id: int,
+    shift_days: int,
+    target_go_live: date | None = None,
+    feature_freeze: date | None = None,
+) -> dict[str, Any]:
+    """Simula desplazar una tarea (± días) y propaga automáticamente en cadena todas sus dependencias."""
+    tmap = {t.id: t for t in tasks}
+    if target_task_id not in tmap:
+        raise ValueError(f"La tarea #{target_task_id} no pertenece a este proyecto.")
+
+    baseline_cpm = compute_critical_path(tasks, dependencies)
+
+    # Construir copia en memoria de fechas
+    class _SimTask:
+        def __init__(self, src: Any):
+            self.id = src.id
+            self.title = src.title
+            self.start_date = src.start_date
+            self.end_date = src.end_date
+            self.estimated_hours = src.estimated_hours
+            self.assignee_id = src.assignee_id
+            self.is_critical_bugfix = getattr(src, "is_critical_bugfix", False)
+
+    sim_map = {t.id: _SimTask(t) for t in tasks}
+    valid_deps = [
+        d for d in dependencies
+        if d.predecessor_task_id in sim_map and d.successor_task_id in sim_map and d.predecessor_task_id != d.successor_task_id
+    ]
+
+    # 1. Desplazar la tarea objetivo
+    tgt = sim_map[target_task_id]
+    tgt.start_date = tgt.start_date + timedelta(days=shift_days)
+    tgt.end_date = tgt.end_date + timedelta(days=shift_days)
+
+    # 2. Propagar dependencias en orden topológico (BFS/relaxation seguro hasta convergencia)
+    succs: dict[int, list[tuple[int, str]]] = {tid: [] for tid in sim_map}
+    for d in valid_deps:
+        succs[d.predecessor_task_id].append((d.successor_task_id, (d.dependency_type or "FS").upper()))
+
+    for _ in range(len(sim_map) + 2):
+        changed = False
+        for pid, edges in succs.items():
+            pred = sim_map[pid]
+            for sid, dtype in edges:
+                succ = sim_map[sid]
+                dur_s = _task_duration_days(succ.start_date, succ.end_date)
+                min_start: date | None = None
+                if dtype == "FS":
+                    min_start = pred.end_date + timedelta(days=1)
+                elif dtype == "SS":
+                    min_start = pred.start_date
+                elif dtype == "FF":
+                    min_start = pred.end_date - timedelta(days=dur_s - 1)
+                if min_start and succ.start_date < min_start:
+                    delta = (min_start - succ.start_date).days
+                    succ.start_date = succ.start_date + timedelta(days=delta)
+                    succ.end_date = succ.end_date + timedelta(days=delta)
+                    changed = True
+        if not changed:
+            break
+
+    sim_tasks = list(sim_map.values())
+    sim_cpm = compute_critical_path(sim_tasks, valid_deps)
+
+    base_end = date.fromisoformat(baseline_cpm["project_end"]) if baseline_cpm["project_end"] else None
+    sim_end = date.fromisoformat(sim_cpm["project_end"]) if sim_cpm["project_end"] else None
+    proj_delay = (sim_end - base_end).days if (base_end and sim_end) else 0
+
+    affected = []
+    for t in tasks:
+        st = sim_map[t.id]
+        delta = (st.start_date - t.start_date).days
+        if delta != 0:
+            affected.append(
+                {
+                    "task_id": t.id,
+                    "title": t.title,
+                    "old_start": str(t.start_date),
+                    "old_end": str(t.end_date),
+                    "new_start": str(st.start_date),
+                    "new_end": str(st.end_date),
+                    "delta_days": delta,
+                    "is_source": t.id == target_task_id,
+                    "is_critical_after": st.id in sim_cpm["critical_task_ids"],
+                }
+            )
+
+    exceeds_go_live = bool(target_go_live and sim_end and sim_end > target_go_live)
+    exceeds_freeze = bool(
+        feature_freeze
+        and any(sim_map[a["task_id"]].end_date > feature_freeze and not sim_map[a["task_id"]].is_critical_bugfix for a in affected)
+    )
+
+    return {
+        "target_task_id": target_task_id,
+        "shift_days": shift_days,
+        "baseline_end_date": str(base_end) if base_end else None,
+        "simulated_end_date": str(sim_end) if sim_end else None,
+        "project_delay_days": proj_delay,
+        "affected_count": len(affected),
+        "affected_tasks": affected,
+        "exceeds_target_go_live": exceeds_go_live,
+        "exceeds_feature_freeze": exceeds_freeze,
+        "simulated_cpm": sim_cpm,
+    }
