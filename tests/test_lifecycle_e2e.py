@@ -1503,6 +1503,121 @@ def test_excel_inline_list_editing_and_assignable_users(test_env):
     )
 
 
+def test_jira_pro_kanban_sla_forms_analytics_wiki_and_okrs(test_env):
+    """Verifica Kanban Pro (Prioridad/Componente/SLA), Colas SLA, Formularios por Depto, Analítica (Velocidad/CFD/Control Chart), Wiki y OKRs con aislamiento."""
+    c = test_env["client"]
+    dev_h = test_env["dev_hdr"]
+    pmo_h = test_env["pmo_hdr"]
+    mant_h = test_env["mant_hdr"]
+    ing_h = test_env["ing_hdr"]
+
+    # 1. Kanban Pro: prioridad, componente, sla y days_in_column en /execution
+    ex = c.get("/api/projects/1/execution", headers=dev_h).json()
+    t0 = ex["tasks"][0]
+    assert t0["priority"] in ("CRITICAL", "HIGH", "MEDIUM", "LOW")
+    assert "component" in t0 and "sla" in t0 and "days_in_column" in t0
+
+    r_pr = c.patch(
+        f"/api/projects/1/execution/tasks/{t0['id']}",
+        headers=dev_h,
+        json={"priority": "CRITICAL", "component": "PLC / SCADA", "sla_hours": 8},
+    )
+    assert r_pr.status_code == 200
+    assert r_pr.json()["priority"] == "CRITICAL"
+    assert r_pr.json()["component"] == "PLC / SCADA"
+
+    # 2. Colas SLA (Mejora 2) con aislamiento entre Mantenimiento e Ingeniería
+    q_mant = c.get("/api/sla/queues", headers=mant_h).json()
+    assert all("MANT" in t["code"] for t in q_mant["tasks"])
+    q_ing = c.get("/api/sla/queues", headers=ing_h).json()
+    assert all("ING" in t["code"] for t in q_ing["tasks"])
+
+    assert c.put("/api/sla/targets", headers=mant_h, json={"TASK_CRITICAL": 4}).status_code == 403
+    assert c.put("/api/sla/targets", headers=pmo_h, json={"TASK_CRITICAL": 6, "TASK_HIGH": 18}).status_code == 200
+
+    # 3. Formularios por Departamento y Portal de Autoservicio (Mejora 3)
+    forms_mant = c.get("/api/forms", headers=mant_h).json()
+    assert len(forms_mant) >= 1
+    mant_form_id = forms_mant[0]["id"]
+    # Ingeniería NO puede enviar ni ver un formulario de Mantenimiento (403)
+    assert (
+        c.post(f"/api/forms/{mant_form_id}/submit", headers=ing_h, json={"title": "Intrusión", "answers": {}}).status_code
+        == 403
+    )
+    # Mantenimiento envía un parte de avería -> crea tarea automática en PRJ-2026-MANT con prioridad CRITICAL
+    r_sub = c.post(
+        f"/api/forms/{mant_form_id}/submit",
+        headers=mant_h,
+        json={
+            "title": "Alarma presión alta en Enfriadora STULZ #02",
+            "answers": {"nave": "Nave 1 · Montaje", "equipo": "STZ-CH02", "parada_linea": True, "sintoma": "Alarma HP"},
+            "is_urgent": True,
+        },
+    )
+    assert r_sub.status_code == 201
+    assert r_sub.json()["created_task_id"] is not None
+    assert "PRJ-2026-MANT-T" in r_sub.json()["created_ref"]
+
+    # 4. Analítica ampliada (Mejora 4): Velocidad + CFD + Control Chart (Cycle Time)
+    an = c.get("/api/projects/1/analytics", headers=dev_h).json()
+    assert len(an["velocity"]) >= 1
+    assert len(an["cfd"]) >= 4
+    assert len(an["control_chart"]["points"]) >= 1
+    assert an["control_chart"]["avg_cycle_days"] > 0
+
+    # 5. Base de Conocimiento / Wiki (Mejora 5) con aislamiento y vinculación a tareas
+    w_mant = c.get("/api/wiki", headers=mant_h).json()
+    assert len(w_mant) >= 2  # Guía de Mantenimiento + Guía Global
+    mant_pid = c.get("/api/dashboard", headers=mant_h).json()["projects"][0]["id"]
+    r_w = c.post(
+        "/api/wiki",
+        headers=mant_h,
+        json={
+            "project_id": mant_pid,
+            "title": "Manual de Arranque Rápido Compresor #3",
+            "category": "MANUAL_EQUIPO",
+            "tags": ["Compresor", "STULZ"],
+            "content_md": "## Arranque\n- Comprobar válvulas abiertas\n- Revisar presión de aceite",
+            "linked_task_ids": [r_sub.json()["created_task_id"]],
+        },
+    )
+    assert r_w.status_code == 201
+    art_id = r_w.json()["id"]
+    # Ingeniería no puede editar el documento de Mantenimiento (403)
+    assert (
+        c.put(
+            f"/api/wiki/{art_id}",
+            headers=ing_h,
+            json={"title": "Hack", "category": "FAQ", "content_md": "Hack contenido"},
+        ).status_code
+        == 403
+    )
+
+    # 6. Objetivos Estratégicos OKRs y Roadmap de Cartera (Mejora 6)
+    okrs_pmo = c.get("/api/okrs", headers=pmo_h).json()
+    assert len(okrs_pmo["okrs"]) >= 2
+    assert len(okrs_pmo["portfolio_roadmap"]) >= 3
+
+    r_okr = c.post(
+        "/api/okrs",
+        headers=pmo_h,
+        json={
+            "title": "Aumentar disponibilidad operativa de climatización al 99%",
+            "quarter": "2026-Q3",
+            "target_metric": "Disponibilidad anual",
+            "target_value": 99.0,
+            "current_value": 92.5,
+            "unit": "%",
+            "project_ids": [mant_pid],
+        },
+    )
+    assert r_okr.status_code == 201
+    oid = r_okr.json()["id"]
+    assert c.put(f"/api/okrs/{oid}", headers=pmo_h, json={"current_value": 96.0}).status_code == 200
+    assert c.post("/api/okrs", headers=mant_h, json={"title": "No permitido"}).status_code == 403
+
+
+
 
 
 

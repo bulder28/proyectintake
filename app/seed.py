@@ -693,3 +693,150 @@ def ensure_multi_department_workspaces(db: Session) -> None:
                 db.add(TaskDependency(predecessor_task_id=ptasks[1].id, successor_task_id=ptasks[2].id, dependency_type="FS"))
 
     db.commit()
+
+
+def ensure_jira_pro_seed_data(db: Session) -> None:
+    """Semilla idempotente para Mejoras Jira Pro: prioridades/componentes en tareas, formularios departamentales, Wiki y OKRs."""
+    from app.models import CustomForm, KnowledgeArticle, OkrProjectLink, StrategicOkr
+
+    # 1. Completar prioridades y componentes en tareas existentes que aún no tengan componente
+    comp_by_proj = {
+        "PRJ-2026-0001": [("Backend / ERP", "HIGH"), ("Escáner QR / Móvil", "CRITICAL"), ("Frontend / UI", "MEDIUM"), ("QA / Seguridad", "HIGH")],
+        "PRJ-2026-MANT": [("Climatización / GMAO", "CRITICAL"), ("PLC / Preventivo", "HIGH"), ("Repuestos / Almacén", "MEDIUM")],
+        "PRJ-2026-ING": [("Planos CAD / BIM", "CRITICAL"), ("Certificaciones Obra", "HIGH"), ("Control Documental", "MEDIUM")],
+    }
+    for pcode, presets in comp_by_proj.items():
+        p_obj = db.scalar(select(Project).where(Project.project_code == pcode))
+        if not p_obj:
+            continue
+        tasks = db.scalars(select(WbsTask).where(WbsTask.project_id == p_obj.id).order_by(WbsTask.id)).all()
+        for idx, t in enumerate(tasks):
+            if not (t.component or "").strip():
+                comp, prio = presets[idx % len(presets)]
+                t.component = comp
+                t.priority = prio
+                if t.status_changed_at is None:
+                    t.status_changed_at = t.created_at
+
+    # 2. Formularios de Autoservicio precargados (Mejora 3)
+    d_mant = db.scalar(select(Department).where(Department.code == "MANT"))
+    d_ing = db.scalar(select(Department).where(Department.code == "ING"))
+    p_mant = db.scalar(select(Project).where(Project.project_code == "PRJ-2026-MANT"))
+    p_ing = db.scalar(select(Project).where(Project.project_code == "PRJ-2026-ING"))
+    p_ops = db.scalar(select(Project).where(Project.project_code == "PRJ-2026-0001"))
+    u_dev = db.scalar(select(User).where(User.role == "INTERNAL_DEVELOPER"))
+    u_pmo = db.scalar(select(User).where(User.role == "PMO_EXECUTIVE"))
+    author_id = (u_pmo or u_dev).id if (u_pmo or u_dev) else 1
+
+    if d_mant and not db.scalar(select(CustomForm).where(CustomForm.department_id == d_mant.id).limit(1)):
+        db.add(
+            CustomForm(
+                department_id=d_mant.id,
+                project_id=p_mant.id if p_mant else None,
+                name="Parte de Avería / Parada de Equipo STULZ",
+                description="Canal directo para reportar incidencias en enfriadoras, compresores o climatización de planta. Crea automáticamente una orden en el tablero de Mantenimiento.",
+                default_component="Climatización / GMAO",
+                default_priority="CRITICAL",
+                sla_hours=8,
+                fields_json=json.dumps([
+                    {"key": "nave", "label": "Nave / Planta", "type": "select", "required": True, "options": ["Nave 1 · Montaje", "Nave 2 · Pruebas FAT", "Nave 3 · Almacén", "Sala Técnica / Enfriadoras"]},
+                    {"key": "equipo", "label": "Código de Máquina / Enfriadora", "type": "text", "required": True, "options": []},
+                    {"key": "parada_linea", "label": "¿Provoca parada de producción?", "type": "checkbox", "required": False, "options": []},
+                    {"key": "sintoma", "label": "Síntoma observado", "type": "textarea", "required": True, "options": []},
+                ], ensure_ascii=False),
+                created_by=author_id,
+            )
+        )
+    if d_ing and not db.scalar(select(CustomForm).where(CustomForm.department_id == d_ing.id).limit(1)):
+        db.add(
+            CustomForm(
+                department_id=d_ing.id,
+                project_id=p_ing.id if p_ing else None,
+                name="Solicitud de Revisión de Plano CAD / Cambio ECN",
+                description="Registra cambios de ingeniería o nuevas revisiones de planos CAD/BIM con trazabilidad directa en el tablero de Ingeniería.",
+                default_component="Planos CAD / BIM",
+                default_priority="HIGH",
+                sla_hours=24,
+                fields_json=json.dumps([
+                    {"key": "codigo_plano", "label": "Código de Plano / Conjunto", "type": "text", "required": True, "options": []},
+                    {"key": "revision", "label": "Revisión destino", "type": "select", "required": True, "options": ["Rev A", "Rev B", "Rev C", "As-Built Final"]},
+                    {"key": "motivo", "label": "Motivo del cambio técnico", "type": "textarea", "required": True, "options": []},
+                ], ensure_ascii=False),
+                created_by=author_id,
+            )
+        )
+
+    # 3. Base de Conocimiento / Wiki inicial (Mejora 5)
+    if not db.scalar(select(KnowledgeArticle).limit(1)):
+        if p_mant and d_mant:
+            db.add(
+                KnowledgeArticle(
+                    project_id=p_mant.id,
+                    department_id=d_mant.id,
+                    title="Protocolo de Parada Preventiva y Consignación LOTO — Enfriadoras STULZ",
+                    category="PROCEDIMIENTO",
+                    tags_json=json.dumps(["GMAO", "LOTO", "Preventivo", "Enfriadoras"]),
+                    content_md="## Objetivo\nEstandarizar la consignación eléctrica e hidráulica antes de cualquier intervención preventiva.\n\n## Pasos obligatorios\n1. Verificar orden de trabajo aprobada en el Tablero Kanban.\n2. Aplicar bloqueo y etiquetado LOTO en cuadro principal.\n3. Registrar presiones, temperaturas y repuestos sustituidos en el parte digital.\n4. Validar prueba de arranque junto al jefe de turno antes de cerrar la tarea.",
+                    author_id=author_id,
+                )
+            )
+        if p_ing and d_ing:
+            db.add(
+                KnowledgeArticle(
+                    project_id=p_ing.id,
+                    department_id=d_ing.id,
+                    title="Norma Interna de Control de Versiones CAD/BIM y Firma As-Built",
+                    category="ARQUITECTURA",
+                    tags_json=json.dumps(["CAD", "BIM", "Revisiones", "ISO"]),
+                    content_md="## Nomenclatura oficial\n`STZ-[PROYECTO]-[CONJUNTO]-REV[A|B|C].pdf`\n\n## Regla de oro\nNingún plano puede enviarse a taller o contrata sin validación en la columna **Code Review / Aprobación** y registro en la matriz RTM.",
+                    author_id=author_id,
+                )
+            )
+        db.add(
+            KnowledgeArticle(
+                project_id=None,
+                department_id=None,
+                title="Guía Corporativa STULZ: Cierre Certificado UAT, Hash SHA-256 y Handoff",
+                category="PROCEDIMIENTO",
+                tags_json=json.dumps(["UAT", "SHA-256", "Handoff", "PMO"]),
+                content_md="## Reglas de paso a producción\n- Toda entrega exige **Sign-Off de UAT** firmado por el departamento solicitante (Separación de Funciones).\n- El paquete final debe incluir **huella digital SHA-256** vinculada al Acta de Aceptación.\n- Antes del cierre definitivo, completar los 6 ejes del Handoff y la rotación de credenciales.",
+                author_id=author_id,
+            )
+        )
+
+    # 4. Objetivos Estratégicos OKRs (Mejora 6)
+    if not db.scalar(select(StrategicOkr).limit(1)):
+        okr1 = StrategicOkr(
+            code="OKR-2026-01",
+            title="Reducir paradas no planificadas en planta un 25%",
+            description="Digitalizar mantenimiento preventivo GMAO, repuestos críticos y respuesta SLA ante averías de planta.",
+            quarter="2026-Q2",
+            owner_name="Dirección Operaciones & Mantenimiento",
+            target_metric="Reducción de paradas imprevistas",
+            target_value=25.0,
+            current_value=14.0,
+            unit="%",
+            status="ON_TRACK",
+        )
+        okr2 = StrategicOkr(
+            code="OKR-2026-02",
+            title="Eliminar el 100% de flujos críticos en papel y Excel dispersos",
+            description="Migrar recepción de mercancías, planos CAD y aprobaciones internas a aplicaciones trazables con UAT y SHA-256.",
+            quarter="2026-Q2",
+            owner_name="PMO & Dirección de Ingeniería",
+            target_metric="Procesos críticos digitalizados",
+            target_value=100.0,
+            current_value=65.0,
+            unit="%",
+            status="ON_TRACK",
+        )
+        db.add_all([okr1, okr2])
+        db.flush()
+        if p_mant:
+            db.add(OkrProjectLink(okr_id=okr1.id, project_id=p_mant.id, weight=1.0))
+        if p_ing:
+            db.add(OkrProjectLink(okr_id=okr2.id, project_id=p_ing.id, weight=1.0))
+        if p_ops:
+            db.add(OkrProjectLink(okr_id=okr2.id, project_id=p_ops.id, weight=1.0))
+
+    db.commit()

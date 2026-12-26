@@ -19,6 +19,10 @@ import { renderReleasesView } from './views/releases.js';
 import { renderAutomationsView } from './views/automations.js';
 import { renderAnalyticsView } from './views/analytics.js';
 import { renderCalendarView } from './views/calendar.js';
+import { renderSlaQueuesView } from './views/sla_queues.js';
+import { renderFormsBuilderView } from './views/forms_builder.js';
+import { renderWikiView } from './views/wiki.js';
+import { renderOkrsView } from './views/okrs.js';
 import { INTAKE_CATEGORIES, guessCategoryForDepartment } from './intake_catalog.js';
 
 export const state = {
@@ -61,7 +65,7 @@ export const INTAKE_STATUS_LABELS = {
   APPROVED_IN_PORTFOLIO: ['Aprobado en Cartera', 'badge-green'],
 };
 
-const GLOBAL_VIEWS = new Set(['dashboard', 'intake', 'capacity', 'automations', 'settings']);
+const GLOBAL_VIEWS = new Set(['dashboard', 'intake', 'forms', 'okrs', 'sla', 'capacity', 'automations', 'settings']);
 
 export function escapeHtml(str) {
   return String(str ?? '')
@@ -99,13 +103,17 @@ export function closeModal() {
 const VIEW_LABELS = {
   dashboard: 'Inicio (Mi Perfil)',
   intake: 'Módulo 1 · Admisión',
+  forms: 'Formularios y Portal',
+  okrs: 'OKRs y Cartera',
+  sla: 'Colas SLA',
   capacity: 'Capacidad Equipo',
   automations: 'Automatizaciones No-Code',
   settings: 'Configuración',
   summary: 'Resumen',
   timeline: 'Cronograma Gantt',
   calendar: 'Calendario Mensual',
-  analytics: 'Analítica EVM y Burndown',
+  analytics: 'Analítica EVM, CFD y Control',
+  wiki: 'Wiki y Procedimientos',
   board: 'Tablero Kanban',
   backlog: 'Backlog y Sprints',
   list: 'Lista de Tareas',
@@ -342,6 +350,18 @@ export async function renderCurrentView() {
         bc.textContent = 'ProyectIntake / Módulo 1';
         titleEl.textContent = 'Admisión de Proyectos (Project Intake)';
         await renderIntakeView(root, actionsEl);
+      } else if (state.activeView === 'forms') {
+        bc.textContent = 'ProyectIntake / Portal de Autoservicio';
+        titleEl.textContent = 'Formularios a Medida y Portal por Departamento';
+        await renderFormsBuilderView(root, actionsEl);
+      } else if (state.activeView === 'okrs') {
+        bc.textContent = 'ProyectIntake / Estrategia y Dirección';
+        titleEl.textContent = 'Objetivos Estratégicos (OKRs) y Roadmap de Cartera';
+        await renderOkrsView(root, actionsEl);
+      } else if (state.activeView === 'sla') {
+        bc.textContent = 'ProyectIntake / Acuerdos de Nivel de Servicio';
+        titleEl.textContent = 'Colas SLA Visuales con Cuenta Atrás';
+        await renderSlaQueuesView(root, actionsEl);
       } else if (state.activeView === 'capacity') {
         bc.textContent = 'ProyectIntake / Recursos';
         titleEl.textContent = 'Capacidad Consolidada del Equipo';
@@ -381,10 +401,11 @@ export async function renderCurrentView() {
       summary: 'Resumen del Proyecto',
       timeline: 'Cronograma (Gantt · Ruta Crítica CPM)',
       calendar: 'Calendario Mensual de Entregas e Hitos',
-      analytics: 'Analítica Predictiva · Valor Ganado (EVM) y Burndown',
-      board: 'Tablero Kanban / SDLC',
+      analytics: 'Analítica · EVM, Velocidad, CFD y Gráfica de Control',
+      wiki: 'Base de Conocimiento · Wiki y Procedimientos',
+      board: 'Tablero Kanban Pro (Swimlanes y WIP)',
       backlog: 'Backlog y Sprints Scrum',
-      list: 'Lista de Tareas y Acciones en Lote',
+      list: 'Lista Pro tipo Excel (Edición Inline)',
       m2: 'Módulo 2 · Alcance, Requisitos y RTM',
       costs: 'Módulo 3 · Costes Internos, Riesgos y Planes',
       changes: 'Módulo 4 · Escudo de Control de Cambios',
@@ -406,6 +427,7 @@ export async function renderCurrentView() {
     else if (state.activeView === 'timeline') await renderTimelineView(root, overview, actionsEl, reload);
     else if (state.activeView === 'calendar') await renderCalendarView(root, overview, actionsEl, reload);
     else if (state.activeView === 'analytics') await renderAnalyticsView(root, overview, actionsEl, reload);
+    else if (state.activeView === 'wiki') await renderWikiView(root, overview, actionsEl, reload);
     else if (state.activeView === 'board') await renderBoardView(root, overview, actionsEl, reload);
     else if (state.activeView === 'backlog') await renderBacklogView(root, overview, actionsEl, reload);
     else if (state.activeView === 'list') await renderListView(root, overview, actionsEl, reload);

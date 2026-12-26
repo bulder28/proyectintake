@@ -256,6 +256,99 @@ def get_project_analytics(
     cpm = compute_critical_path(tasks, deps)
     avg_dur = round(sum(max(1, (t.end_date - t.start_date).days + 1) for t in tasks) / len(tasks), 1) if tasks else 0.0
 
+    # --- MEJORA 4A: VELOCIDAD POR SPRINT (o por Fase SDLC si es Waterfall) ---
+    velocity: list[dict[str, Any]] = []
+    if sprints:
+        for sp in sprints:
+            sp_tasks = [t for t in tasks if t.sprint_id == sp.id]
+            committed = round(sum(float(t.estimated_hours or 0) for t in sp_tasks), 1)
+            completed = round(sum(float(t.estimated_hours or 0) for t in sp_tasks if t.kanban_status == "DONE"), 1)
+            velocity.append({
+                "label": f"Sprint #{sp.sprint_number}",
+                "committed_hours": committed,
+                "completed_hours": completed,
+                "tasks_total": len(sp_tasks),
+                "tasks_done": sum(1 for t in sp_tasks if t.kanban_status == "DONE"),
+            })
+    else:
+        phase_order = ["PLANNING", "ANALYSIS", "DESIGN", "CODING", "TESTING", "DEPLOYMENT", "MAINTENANCE"]
+        for ph in phase_order:
+            ph_tasks = [t for t in tasks if t.sdlc_phase == ph]
+            if not ph_tasks:
+                continue
+            velocity.append({
+                "label": ph,
+                "committed_hours": round(sum(float(t.estimated_hours or 0) for t in ph_tasks), 1),
+                "completed_hours": round(sum(float(t.estimated_hours or 0) for t in ph_tasks if t.kanban_status == "DONE"), 1),
+                "tasks_total": len(ph_tasks),
+                "tasks_done": sum(1 for t in ph_tasks if t.kanban_status == "DONE"),
+            })
+
+    # --- MEJORA 4B: DIAGRAMA DE FLUJO ACUMULADO (CFD — Cumulative Flow Diagram) ---
+    cfd: list[dict[str, Any]] = []
+    if tasks:
+        min_d = min(t.start_date for t in tasks)
+        max_d = max(max(t.end_date for t in tasks), today)
+        span_days = max(1, (max_d - min_d).days)
+        steps = min(7, max(4, span_days + 1))
+        for i in range(steps):
+            frac = i / max(1, steps - 1)
+            pt_date = min_d + timedelta(days=round(frac * span_days))
+            c_done = c_qa = c_prog = c_ready = c_back = 0
+            for t in tasks:
+                if t.kanban_status == "DONE" and t.end_date <= pt_date:
+                    c_done += 1
+                elif t.kanban_status in ("QA_INTERNAL", "CODE_REVIEW") and t.start_date <= pt_date:
+                    c_qa += 1
+                elif t.kanban_status in ("IN_PROGRESS", "BLOCKED") and t.start_date <= pt_date:
+                    c_prog += 1
+                elif t.kanban_status == "READY" and t.start_date <= pt_date + timedelta(days=3):
+                    c_ready += 1
+                else:
+                    c_back += 1
+            cfd.append({
+                "label": pt_date.strftime("%d/%m"),
+                "done": c_done,
+                "qa_review": c_qa,
+                "in_progress": c_prog,
+                "ready": c_ready,
+                "backlog": c_back,
+            })
+
+    # --- MEJORA 4C: GRÁFICA DE CONTROL (Control Chart — Cycle Time y Desviación Estándar) ---
+    cycle_points: list[dict[str, Any]] = []
+    for t in tasks:
+        planned_span = max(1, (t.end_date - t.start_date).days + 1)
+        if t.completed_at and t.created_at:
+            c_start = t.created_at if t.created_at.tzinfo else t.created_at.replace(tzinfo=timezone.utc)
+            c_end = t.completed_at if t.completed_at.tzinfo else t.completed_at.replace(tzinfo=timezone.utc)
+            real_days = max(1.0, round((c_end - c_start).total_seconds() / 86400.0, 1))
+            cycle_d = real_days if real_days >= 1.5 else float(planned_span)
+        else:
+            cycle_d = float(planned_span)
+        cycle_points.append({
+            "id": t.id,
+            "code": f"{proj.project_code}-T{t.id}",
+            "title": t.title,
+            "cycle_days": cycle_d,
+            "status": t.kanban_status,
+            "priority": t.priority or "MEDIUM",
+        })
+    vals = [p["cycle_days"] for p in cycle_points]
+    if vals:
+        mean_d = round(sum(vals) / len(vals), 2)
+        sorted_v = sorted(vals)
+        mid = len(sorted_v) // 2
+        median_d = round(sorted_v[mid] if len(sorted_v) % 2 else (sorted_v[mid - 1] + sorted_v[mid]) / 2, 2)
+        variance = sum((v - mean_d) ** 2 for v in vals) / len(vals)
+        std_dev = round(variance ** 0.5, 2)
+        # Media móvil ventana 3
+        for idx, pt in enumerate(cycle_points):
+            w = vals[max(0, idx - 2) : idx + 1]
+            pt["rolling_avg"] = round(sum(w) / len(w), 2)
+    else:
+        mean_d = median_d = std_dev = 0.0
+
     return {
         "project_code": proj.project_code,
         "evm": {
@@ -273,6 +366,15 @@ def get_project_analytics(
             "verdict_level": verdict_level,
         },
         "burndown": burndown,
+        "velocity": velocity,
+        "cfd": cfd,
+        "control_chart": {
+            "points": cycle_points,
+            "avg_cycle_days": mean_d,
+            "median_cycle_days": median_d,
+            "std_dev_days": std_dev,
+            "upper_control_limit": round(mean_d + std_dev, 2),
+        },
         "flow": {
             "total_tasks": len(tasks),
             "done_tasks": status_counts.get("DONE", 0),

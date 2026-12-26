@@ -14,7 +14,7 @@ from app.automations import ensure_default_automation_rules
 from app.database import Base, get_db
 from app.main import app
 from app.models import User
-from app.seed import ensure_multi_department_workspaces, seed_initial_data
+from app.seed import ensure_jira_pro_seed_data, ensure_multi_department_workspaces, seed_initial_data
 
 
 @pytest.fixture()
@@ -43,6 +43,7 @@ def test_env(monkeypatch):
     seed_initial_data(db)
     ensure_multi_department_workspaces(db)
     ensure_default_automation_rules(db)
+    ensure_jira_pro_seed_data(db)
     all_users = db.query(User).order_by(User.id).all()
     users = {}
     for u in all_users:

@@ -84,6 +84,11 @@ def ensure_sqlite_migrations(target_engine=engine) -> None:
         "wbs_tasks": [
             ("external_jira_key", "VARCHAR(40)"),
             ("external_trello_card_id", "VARCHAR(64)"),
+            ("priority", "VARCHAR(20) DEFAULT 'MEDIUM'"),
+            ("component", "VARCHAR(80) DEFAULT ''"),
+            ("sla_hours", "INTEGER DEFAULT 0"),
+            ("status_changed_at", "DATETIME"),
+            ("completed_at", "DATETIME"),
         ],
         "acceptance_certificates": [
             ("package_file_name", "VARCHAR(200) DEFAULT ''"),

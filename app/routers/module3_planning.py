@@ -76,6 +76,9 @@ class WbsTaskCreate(BaseModel):
     requirement_ids: list[int] = Field(default_factory=list)
     is_critical_bugfix: bool = False
     change_request_id: int | None = None
+    priority: str = "MEDIUM"
+    component: str = ""
+    sla_hours: int = Field(default=0, ge=0, le=720)
 
 
 class DependencyCreate(BaseModel):
@@ -446,6 +449,10 @@ def create_wbs_task(
         start_date=payload.start_date,
         end_date=payload.end_date,
         estimated_hours=payload.estimated_hours,
+        priority=payload.priority.upper() if payload.priority.upper() in {"CRITICAL", "HIGH", "MEDIUM", "LOW"} else "MEDIUM",
+        component=payload.component.strip()[:80],
+        sla_hours=payload.sla_hours,
+        status_changed_at=datetime.now(timezone.utc),
         is_critical_bugfix=payload.is_critical_bugfix,
         change_request_id=payload.change_request_id,
     )

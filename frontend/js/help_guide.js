@@ -217,6 +217,50 @@ export const VIEW_GUIDES = {
     tip: 'Las tareas marcadas con 🔥 forman parte de la Ruta Crítica (0 días de holgura).',
     terms: ['Feature Freeze', 'Puerta de Revisión (Gate)'],
   },
+  sla: {
+    title: 'Colas SLA Visuales con Cuenta Atrás',
+    plain: 'Controla los tiempos de respuesta comprometidos tanto en solicitudes de Admisión (M1) como en tareas críticas del tablero.',
+    byRole: {
+      DEPARTMENT_REQUESTER: 'Supervisa el plazo comprometido de tus solicitudes y tareas activas con semáforo en tiempo real.',
+      INTERNAL_DEVELOPER: 'Atiende primero los elementos en rojo (Vencido) o naranja (En riesgo) ordenados por urgencia.',
+      PMO_EXECUTIVE: 'Configura las horas objetivo SLA por prioridad y revisa el % de cumplimiento global.',
+    },
+    tip: 'Las tareas marcadas como CRÍTICAS tienen por defecto un SLA de 8 horas.',
+    terms: ['Puerta de Revisión (Gate)'],
+  },
+  forms: {
+    title: 'Portal de Autoservicio y Constructor de Formularios',
+    plain: 'Cada departamento diseña sus formularios a medida; al enviar un parte, se crea automáticamente una tarjeta con SLA en su tablero Kanban.',
+    byRole: {
+      DEPARTMENT_REQUESTER: 'Elige un formulario de tu departamento para enviar partes o crea nuevos formularios propios a la derecha.',
+      INTERNAL_DEVELOPER: 'Vincula cada formulario a un proyecto, componente y SLA para recibir peticiones estructuradas sin correos.',
+      PMO_EXECUTIVE: 'Estandariza formularios de entrada para Mantenimiento, Ingeniería, Calidad o RR.HH.',
+    },
+    tip: 'Marcar un envío como URGENTE crea la tarjeta directamente en el carril CRÍTICO con SLA de 8h.',
+    terms: ['Carril Ligero vs. Flujo Completo'],
+  },
+  wiki: {
+    title: 'Base de Conocimiento · Wiki y Procedimientos',
+    plain: 'Documenta protocolos de planta, manuales de equipos STULZ, normas CAD y actas técnicas vinculados directamente a tus tareas.',
+    byRole: {
+      DEPARTMENT_REQUESTER: 'Consulta y redacta procedimientos operativos de tu departamento enlazados con las tareas del proyecto.',
+      INTERNAL_DEVELOPER: 'Centraliza guías de arquitectura, runbooks y decisiones técnicas para evitar pérdida de conocimiento.',
+      PMO_EXECUTIVE: 'Publica estándares corporativos visibles para todos los espacios.',
+    },
+    tip: 'Puedes abrir cualquier tarea vinculada al pie de un artículo haciendo clic en su código.',
+    terms: ['Handoff Técnico'],
+  },
+  okrs: {
+    title: 'Objetivos Estratégicos (OKRs) y Roadmap de Cartera',
+    plain: 'Conecta los proyectos de todos los departamentos con los objetivos trimestrales de Dirección y sigue el avance real consolidado.',
+    byRole: {
+      DEPARTMENT_REQUESTER: 'Visualiza cómo los proyectos de tu departamento contribuyen a los objetivos estratégicos de STULZ.',
+      INTERNAL_DEVELOPER: 'Consulta fechas Go-Live y Feature Freeze de toda la cartera desde una sola tabla.',
+      PMO_EXECUTIVE: 'Define OKRs trimestrales, actualiza los Key Results y vincula proyectos de cualquier área.',
+    },
+    tip: 'El % global de cada OKR combina el avance del indicador clave (KR) con el avance real de sus proyectos.',
+    terms: ['Puerta de Revisión (Gate)'],
+  },
 };
 
 export function renderContextualHelpBanner(viewKey) {

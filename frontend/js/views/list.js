@@ -17,8 +17,11 @@ const STATUS_LABELS = {
   BLOCKED: 'BLOQUEADO',
 };
 
+const ALL_PRIORITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
 const OPTIONAL_COLUMNS = [
   { key: 'status', label: 'Estado' },
+  { key: 'priority', label: 'Prioridad' },
+  { key: 'component', label: 'Componente' },
   { key: 'phase', label: 'Fase SDLC' },
   { key: 'rtm', label: 'RTM' },
   { key: 'assignee', label: 'Responsable' },
@@ -233,6 +236,22 @@ export async function renderListView(root, overview, actionsEl, reload) {
             : ''
         }
         ${
+          visCols.has('priority')
+            ? `<td>
+                 <select class="xl-cell-select ${(t.priority || 'MEDIUM') === 'CRITICAL' ? 'xl-st-blocked' : (t.priority || 'MEDIUM') === 'HIGH' ? 'xl-st-inprog' : 'xl-st-neutral'} xl-edit-field" data-tid="${t.id}" data-field="priority" data-orig="${t.priority || 'MEDIUM'}" aria-label="Prioridad tarea ${t.id}" ${!canEdit ? 'disabled' : ''}>
+                   ${ALL_PRIORITIES.map((p) => `<option value="${p}" ${(t.priority || 'MEDIUM') === p ? 'selected' : ''}>${p}</option>`).join('')}
+                 </select>
+               </td>`
+            : ''
+        }
+        ${
+          visCols.has('component')
+            ? `<td>
+                 <input type="text" class="xl-cell-input xl-edit-field" style="font-weight:500;font-size:11.5px;" data-tid="${t.id}" data-field="component" data-orig="${escapeHtml(t.component || '')}" value="${escapeHtml(t.component || '')}" placeholder="Componente..." aria-label="Componente tarea ${t.id}" ${!canEdit ? 'disabled' : ''} />
+               </td>`
+            : ''
+        }
+        ${
           visCols.has('phase')
             ? `<td>
                  <select class="xl-cell-select xl-edit-field" data-tid="${t.id}" data-field="sdlc_phase" data-orig="${t.sdlc_phase}" aria-label="Fase SDLC tarea ${t.id}" ${!canEdit ? 'disabled' : ''}>
@@ -409,6 +428,8 @@ export async function renderListView(root, overview, actionsEl, reload) {
               <th class="xl-th-sort" data-col="id" style="width:128px;">Clave${sortArrow('id')}</th>
               <th class="xl-th-sort" data-col="title" style="min-width:240px;">Resumen (clic para editar)${sortArrow('title')}</th>
               ${visCols.has('status') ? `<th class="xl-th-sort" data-col="kanban_status" style="width:130px;">Estado${sortArrow('kanban_status')}</th>` : ''}
+              ${visCols.has('priority') ? `<th class="xl-th-sort" data-col="priority" style="width:104px;">Prioridad${sortArrow('priority')}</th>` : ''}
+              ${visCols.has('component') ? `<th class="xl-th-sort" data-col="component" style="width:130px;">Componente${sortArrow('component')}</th>` : ''}
               ${visCols.has('phase') ? `<th class="xl-th-sort" data-col="sdlc_phase" style="width:125px;">Fase SDLC${sortArrow('sdlc_phase')}</th>` : ''}
               ${visCols.has('rtm') ? `<th style="width:95px;">RTM</th>` : ''}
               ${visCols.has('assignee') ? `<th class="xl-th-sort" data-col="assignee_name" style="width:155px;">Responsable${sortArrow('assignee_name')}</th>` : ''}
@@ -446,6 +467,12 @@ export async function renderListView(root, overview, actionsEl, reload) {
                      </td>
                      ${visCols.has('status') ? `<td><span class="muted" style="font-size:11px;">BACKLOG</span></td>` : ''}
                      ${
+                       visCols.has('priority')
+                         ? `<td><select id="qa-priority" class="xl-cell-select">${ALL_PRIORITIES.map((p) => `<option value="${p}" ${p === 'MEDIUM' ? 'selected' : ''}>${p}</option>`).join('')}</select></td>`
+                         : ''
+                     }
+                     ${visCols.has('component') ? `<td><input type="text" id="qa-component" class="xl-cell-input xl-qa-input" placeholder="Ej. PLC/ERP" style="font-size:11.5px;font-weight:500;" /></td>` : ''}
+                     ${
                        visCols.has('phase')
                          ? `<td>
                               <select id="qa-phase" class="xl-cell-select">
@@ -479,6 +506,8 @@ export async function renderListView(root, overview, actionsEl, reload) {
               <td><strong>Σ TOTAL</strong></td>
               <td><strong>${tasks.length} tarea(s) visibles</strong> ${tasks.length !== exec.tasks.length ? `<span class="muted">(de ${exec.tasks.length})</span>` : ''}</td>
               ${visCols.has('status') ? `<td><span class="muted">${tasks.filter((t) => t.kanban_status === 'DONE').length} hechas</span></td>` : ''}
+              ${visCols.has('priority') ? `<td></td>` : ''}
+              ${visCols.has('component') ? `<td></td>` : ''}
               ${visCols.has('phase') ? `<td></td>` : ''}
               ${visCols.has('rtm') ? `<td></td>` : ''}
               ${visCols.has('assignee') ? `<td></td>` : ''}
@@ -736,6 +765,8 @@ export async function renderListView(root, overview, actionsEl, reload) {
         body: {
           title,
           sdlc_phase: phase,
+          priority: root.querySelector('#qa-priority')?.value || 'MEDIUM',
+          component: root.querySelector('#qa-component')?.value?.trim() || '',
           assignee_id: assigneeRaw ? Number(assigneeRaw) : null,
           start_date: startDate,
           end_date: endDate,

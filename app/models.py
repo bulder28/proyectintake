@@ -336,6 +336,12 @@ class WbsTask(Base):
     actual_hours: Mapped[float] = mapped_column(Float, default=0.0)
     # BACKLOG | READY | IN_PROGRESS | CODE_REVIEW | QA_INTERNAL | DONE | BLOCKED
     kanban_status: Mapped[str] = mapped_column(String(30), default="BACKLOG")
+    # CRITICAL | HIGH | MEDIUM | LOW
+    priority: Mapped[str] = mapped_column(String(20), default="MEDIUM")
+    component: Mapped[str] = mapped_column(String(80), default="")
+    sla_hours: Mapped[int] = mapped_column(Integer, default=0)  # 0 = automático según prioridad
+    status_changed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     is_critical_bugfix: Mapped[bool] = mapped_column(Boolean, default=False)
     change_request_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     external_jira_key: Mapped[Optional[str]] = mapped_column(String(40), nullable=True, index=True)
@@ -918,3 +924,82 @@ class TaskAttachment(Base):
     category: Mapped[str] = mapped_column(String(40), default="EVIDENCIA")  # PLANO_CAD | MANUAL | EVIDENCIA | ACTA | OTRO
     uploaded_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ==============================================================================
+# MEJORAS JIRA PRO: FORMULARIOS POR DEPARTAMENTO, WIKI Y OKRs ESTRATÉGICOS
+# ==============================================================================
+
+class CustomForm(Base):
+    __tablename__ = "custom_forms"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    department_id: Mapped[int] = mapped_column(ForeignKey("departments.id"), nullable=False, index=True)
+    project_id: Mapped[Optional[int]] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"), nullable=True)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="")
+    default_component: Mapped[str] = mapped_column(String(80), default="")
+    default_priority: Mapped[str] = mapped_column(String(20), default="MEDIUM")
+    sla_hours: Mapped[int] = mapped_column(Integer, default=24)
+    # JSON list of {key, label, type, required, options}
+    fields_json: Mapped[str] = mapped_column(Text, default="[]")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    submissions_count: Mapped[int] = mapped_column(Integer, default=0)
+    created_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CustomFormSubmission(Base):
+    __tablename__ = "custom_form_submissions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    form_id: Mapped[int] = mapped_column(ForeignKey("custom_forms.id", ondelete="CASCADE"), nullable=False, index=True)
+    submitted_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    answers_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_task_id: Mapped[Optional[int]] = mapped_column(ForeignKey("wbs_tasks.id", ondelete="SET NULL"), nullable=True)
+    created_intake_id: Mapped[Optional[int]] = mapped_column(ForeignKey("project_intakes.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class KnowledgeArticle(Base):
+    __tablename__ = "knowledge_articles"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    project_id: Mapped[Optional[int]] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"), nullable=True, index=True)
+    department_id: Mapped[Optional[int]] = mapped_column(ForeignKey("departments.id"), nullable=True, index=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    # PROCEDIMIENTO | MANUAL_EQUIPO | ARQUITECTURA | ACTA_REUNION | FAQ | PRL_SEGURIDAD
+    category: Mapped[str] = mapped_column(String(40), default="PROCEDIMIENTO")
+    tags_json: Mapped[str] = mapped_column(Text, default="[]")
+    content_md: Mapped[str] = mapped_column(Text, default="")
+    linked_task_ids_json: Mapped[str] = mapped_column(Text, default="[]")
+    author_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class StrategicOkr(Base):
+    __tablename__ = "strategic_okrs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    code: Mapped[str] = mapped_column(String(30), unique=True, nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="")
+    quarter: Mapped[str] = mapped_column(String(20), default="2026-Q2")
+    owner_name: Mapped[str] = mapped_column(String(120), default="Dirección / PMO")
+    target_metric: Mapped[str] = mapped_column(String(160), default="Avance objetivo")
+    target_value: Mapped[float] = mapped_column(Float, default=100.0)
+    current_value: Mapped[float] = mapped_column(Float, default=0.0)
+    unit: Mapped[str] = mapped_column(String(20), default="%")
+    # ON_TRACK | AT_RISK | OFF_TRACK | ACHIEVED
+    status: Mapped[str] = mapped_column(String(20), default="ON_TRACK")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class OkrProjectLink(Base):
+    __tablename__ = "okr_project_links"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    okr_id: Mapped[int] = mapped_column(ForeignKey("strategic_okrs.id", ondelete="CASCADE"), nullable=False, index=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    weight: Mapped[float] = mapped_column(Float, default=1.0)

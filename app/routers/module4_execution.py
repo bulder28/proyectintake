@@ -14,6 +14,7 @@ from app.automations import run_automations_for_event
 from app.auth import get_current_user, log_audit, require_roles, verify_project_path_access
 from app.database import get_db
 from app.integrations import dispatch_event, get_config_value
+from app.routers.jira_pro import DEFAULT_SLA_TARGETS, VALID_PRIORITIES, compute_task_sla
 from app.models import (
     ChangeRequest,
     Project,
@@ -57,6 +58,9 @@ class TaskFullUpdate(BaseModel):
     end_date: date | None = None
     estimated_hours: float | None = Field(default=None, gt=0)
     kanban_status: str | None = None
+    priority: str | None = None
+    component: str | None = None
+    sla_hours: int | None = Field(default=None, ge=0, le=720)
 
 
 class SprintCreate(BaseModel):
@@ -159,6 +163,8 @@ def get_execution_board(project_id: int, user: User = Depends(get_current_user),
         blocks_count[d.predecessor_task_id] = blocks_count.get(d.predecessor_task_id, 0) + 1
 
     wip_limits = get_config_value(db, "kanban_wip_limits", DEFAULT_WIP_LIMITS)
+    sla_targets = get_config_value(db, "sla_targets", DEFAULT_SLA_TARGETS) or DEFAULT_SLA_TARGETS
+    now_utc = datetime.now(timezone.utc)
 
     total_actual_hours = round(sum(t.hours for t in timesheets), 2)
     pct_consumed = round((total_actual_hours / proj.baseline_hours) * 100, 1) if proj.baseline_hours > 0 else 0.0
@@ -191,6 +197,21 @@ def get_execution_board(project_id: int, user: User = Depends(get_current_user),
                 "estimated_hours": t.estimated_hours,
                 "actual_hours": t.actual_hours,
                 "kanban_status": t.kanban_status,
+                "priority": t.priority or "MEDIUM",
+                "component": t.component or "",
+                "sla_hours": t.sla_hours or 0,
+                "sla": compute_task_sla(t, sla_targets),
+                "days_in_column": max(
+                    0,
+                    (
+                        now_utc
+                        - (
+                            (t.status_changed_at or t.created_at)
+                            if (t.status_changed_at or t.created_at).tzinfo is not None
+                            else (t.status_changed_at or t.created_at).replace(tzinfo=timezone.utc)
+                        )
+                    ).days,
+                ),
                 "is_critical_bugfix": t.is_critical_bugfix,
                 "change_request_id": t.change_request_id,
                 "external_jira_key": t.external_jira_key,
@@ -316,6 +337,11 @@ def update_task_status(
     prev = task.kanban_status
     if payload.kanban_status != prev:
         _enforce_wip_limit(db, proj.id, payload.kanban_status, task.id)
+        task.status_changed_at = datetime.now(timezone.utc)
+        if payload.kanban_status == "DONE":
+            task.completed_at = datetime.now(timezone.utc)
+        elif prev == "DONE":
+            task.completed_at = None
     task.kanban_status = payload.kanban_status
     check_and_emit_project_alerts(db, proj)
     triggered_rules = run_automations_for_event(
@@ -369,6 +395,13 @@ def update_task_details(
 
     if "sdlc_phase" in data and data["sdlc_phase"] not in VALID_SDLC_PHASES:
         raise HTTPException(status_code=400, detail="Fase SDLC inválida.")
+    if "priority" in data:
+        p_norm = (data["priority"] or "MEDIUM").upper()
+        if p_norm not in VALID_PRIORITIES:
+            raise HTTPException(status_code=400, detail="Prioridad inválida (use CRITICAL, HIGH, MEDIUM o LOW).")
+        data["priority"] = p_norm
+    if "component" in data:
+        data["component"] = (data["component"] or "").strip()[:80]
 
     if "assignee_id" in data and data["assignee_id"] is not None:
         assignee_obj = db.get(User, data["assignee_id"])
@@ -421,6 +454,12 @@ def update_task_details(
 
     for k, v in data.items():
         setattr(task, k, v)
+    if "kanban_status" in data and data["kanban_status"] != prev_status:
+        task.status_changed_at = datetime.now(timezone.utc)
+        if data["kanban_status"] == "DONE":
+            task.completed_at = datetime.now(timezone.utc)
+        elif prev_status == "DONE":
+            task.completed_at = None
 
     check_and_emit_project_alerts(db, proj)
     triggered_rules: list[str] = []
@@ -461,6 +500,9 @@ def update_task_details(
         "estimated_hours": task.estimated_hours,
         "actual_hours": task.actual_hours,
         "kanban_status": task.kanban_status,
+        "priority": task.priority or "MEDIUM",
+        "component": task.component or "",
+        "sla_hours": task.sla_hours or 0,
         "sprint_id": task.sprint_id,
         "automations_triggered": triggered_rules,
     }

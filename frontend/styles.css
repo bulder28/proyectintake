@@ -2568,3 +2568,96 @@ textarea { min-height: 70px; resize: vertical; }
   border-color: #E30613;
   color: #FFFFFF;
 }
+
+/* ==================== KANBAN SWIMLANES, PRIORIDADES Y WIKI ==================== */
+.kanban-col-head-bar {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(210px, 1fr));
+  gap: 10px;
+  margin-bottom: 10px;
+  overflow-x: auto;
+}
+.kanban-head-cell {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 10px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--color-border-strong);
+  border-top: 3px solid #181C22;
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.kanban-head-cell.wip-bottleneck {
+  border-top-color: #E30613 !important;
+  background: rgba(227, 6, 19, 0.08);
+  color: #B91C1C;
+}
+.btn-quick-wip {
+  border: 1px solid var(--color-border-strong);
+  cursor: pointer;
+}
+.kanban-swimlane {
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+.kanban-swimlane.lane-critical {
+  border-left: 4px solid #E30613;
+}
+.kanban-swimlane.lane-high {
+  border-left: 4px solid #D97706;
+}
+.swimlane-header {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  background: var(--bg-subtle);
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  cursor: pointer;
+  color: var(--color-text-primary);
+  font-size: 12.5px;
+}
+.swimlane-header:hover {
+  background: var(--color-primary-soft);
+}
+.swimlane-board {
+  padding: 8px;
+}
+.board-col-bottleneck {
+  background: rgba(227, 6, 19, 0.04) !important;
+  border-color: rgba(227, 6, 19, 0.35) !important;
+}
+.issue-card.prio-critical {
+  border-left: 4px solid #E30613 !important;
+}
+.issue-card.prio-high {
+  border-left: 4px solid #D97706 !important;
+}
+.wiki-list-item {
+  width: 100%;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  padding: 9px 10px;
+  cursor: pointer;
+  color: var(--color-text-primary);
+  transition: border-color 0.12s, background-color 0.12s;
+}
+.wiki-list-item:hover {
+  border-color: #E30613;
+}
+.wiki-list-item.active {
+  background: var(--color-primary-soft);
+  border-color: #E30613;
+  border-left: 3px solid #E30613;
+}
+.wiki-content-body {
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--color-text-primary);
+  padding: 4px 2px;
+}

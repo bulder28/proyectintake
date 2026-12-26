@@ -17,13 +17,14 @@ from app.routers import (
     auth_config,
     enterprise_plus,
     integrations_sync,
+    jira_pro,
     module1_intake,
     module2_scope,
     module3_planning,
     module4_execution,
     module5_closure,
 )
-from app.seed import ensure_multi_department_workspaces, seed_initial_data
+from app.seed import ensure_jira_pro_seed_data, ensure_multi_department_workspaces, seed_initial_data
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
@@ -37,6 +38,7 @@ async def lifespan(_app: FastAPI):
         seed_initial_data(db)
         ensure_multi_department_workspaces(db)
         ensure_default_automation_rules(db)
+        ensure_jira_pro_seed_data(db)
     finally:
         db.close()
     yield
@@ -93,6 +95,7 @@ async def security_headers_middleware(request: Request, call_next):
 
 app.include_router(auth_config.router)
 app.include_router(enterprise_plus.router)
+app.include_router(jira_pro.router)
 app.include_router(integrations_sync.router)
 app.include_router(module1_intake.router)
 app.include_router(module2_scope.router)
