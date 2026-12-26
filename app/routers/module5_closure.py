@@ -947,7 +947,18 @@ def export_uat_excel_template(
     reqs = {r.id: r.req_code for r in db.scalars(select(Requirement).where(Requirement.project_id == proj.id)).all()}
 
     buf = io.StringIO()
-    w = csv.writer(buf, delimiter=";")
+    raw_w = csv.writer(buf, delimiter=";")
+
+    def _safe_cell(val: object) -> object:
+        if isinstance(val, str) and val and val[0] in ("=", "+", "-", "@", "\t", "\r"):
+            return "'" + val
+        return val
+
+    class _SafeCsvWriter:
+        def writerow(self, row):
+            raw_w.writerow([_safe_cell(c) for c in row])
+
+    w = _SafeCsvWriter()
     w.writerow(["PLANTILLA UAT — PROYECTINTAKE", proj.project_code, proj.title])
     w.writerow(["Fecha exportación", datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "Objetivo", plan.objective if plan else ""])
     w.writerow([])

@@ -9,6 +9,7 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.auth import reset_login_rate_limits
 from app.automations import ensure_default_automation_rules
 from app.database import Base, get_db
 from app.main import app
@@ -19,6 +20,7 @@ from app.seed import ensure_multi_department_workspaces, seed_initial_data
 @pytest.fixture()
 def test_env(monkeypatch):
     # En pruebas funcionales E2E habilitamos cabecera X-Demo-User-Id; test_production_hardening prueba APP_ENV=production estricto
+    reset_login_rate_limits()
     monkeypatch.setenv("APP_ENV", "demo")
     monkeypatch.setenv("ALLOW_DEMO_IMPERSONATION", "true")
     engine = create_engine(

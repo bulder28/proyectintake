@@ -6,7 +6,7 @@ import json
 import os
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -15,11 +15,14 @@ from app.auth import (
     SECRET_KEY,
     can_access_intake,
     can_access_project,
+    check_login_rate_limit,
+    clear_failed_logins,
     create_access_token,
     get_current_user,
     hash_password,
     is_demo_impersonation_allowed,
     log_audit,
+    record_failed_login,
     require_roles,
     verify_password,
 )
@@ -106,6 +109,8 @@ def get_security_posture(user: User = Depends(get_current_user), db: Session = D
         "trello_hmac_secret_configured": bool(integ.get("trello_api_secret")),
         "cicd_ingest_token_configured": bool(integ.get("cicd_ingest_token")),
         "ai_local_only_enforced": True,
+        "login_rate_limiting_enabled": True,
+        "ssrf_imds_blocked": True,
         "db_url_type": "postgresql" if os.getenv("DATABASE_URL", "sqlite").startswith("postgres") else "sqlite",
     }
 
@@ -136,14 +141,28 @@ def list_demo_users(db: Session = Depends(get_db)):
 
 
 @router.post("/auth/login")
-def login(payload: LoginRequest, db: Session = Depends(get_db)):
-    user = db.scalar(select(User).where(User.email == payload.email.strip().lower()))
+def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)):
+    client_ip = request.client.host if request.client else "unknown"
+    email_norm = payload.email.strip().lower()
+    try:
+        check_login_rate_limit(client_ip, email_norm)
+    except HTTPException:
+        log_audit(db, entity_type="SECURITY", entity_id=0, action="LOGIN_RATE_LIMITED", actor_id=None, metadata={"ip": client_ip, "email": email_norm})
+        db.commit()
+        raise
+
+    user = db.scalar(select(User).where(User.email == email_norm))
     if not user or not user.is_active or not verify_password(payload.password, user.password_hash):
+        record_failed_login(client_ip, email_norm)
+        log_audit(db, entity_type="SECURITY", entity_id=user.id if user else 0, action="LOGIN_FAILED", actor_id=None, metadata={"ip": client_ip, "email": email_norm})
+        db.commit()
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Credenciales inválidas")
+
+    clear_failed_logins(client_ip, email_norm)
     # Actualización transparente de hash heredado a PBKDF2-HMAC-SHA256 al iniciar sesión
     if not user.password_hash.startswith("pbkdf2_sha256$"):
         user.password_hash = hash_password(payload.password)
-    log_audit(db, entity_type="USER", entity_id=user.id, action="USER_LOGIN", actor_id=user.id)
+    log_audit(db, entity_type="USER", entity_id=user.id, action="USER_LOGIN", actor_id=user.id, metadata={"ip": client_ip})
     db.commit()
     token = create_access_token(user)
     dept = db.get(Department, user.department_id) if user.department_id else None

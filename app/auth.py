@@ -21,6 +21,38 @@ APP_ENV = os.getenv("APP_ENV", "production").strip().lower()  # production (defe
 SECRET_KEY = os.getenv("APP_SECRET_KEY", "proyectintake-local-dev-secret-key-2026")
 TOKEN_TTL_SECONDS = int(os.getenv("TOKEN_TTL_SECONDS", str(60 * 60 * 12)))  # 12 horas por defecto
 PBKDF2_ITERATIONS = 310_000
+LOGIN_MAX_ATTEMPTS = int(os.getenv("LOGIN_MAX_ATTEMPTS", "5"))
+LOGIN_WINDOW_SECONDS = int(os.getenv("LOGIN_WINDOW_SECONDS", "300"))
+_FAILED_LOGIN_ATTEMPTS: dict[str, list[float]] = {}
+
+
+def reset_login_rate_limits() -> None:
+    """Reinicia los contadores en memoria (útil para aislamiento en pruebas)."""
+    _FAILED_LOGIN_ATTEMPTS.clear()
+
+
+def check_login_rate_limit(client_ip: str, email: str) -> None:
+    """Bloquea fuerza bruta sobre /api/auth/login tras LOGIN_MAX_ATTEMPTS intentos fallidos en la ventana."""
+    now = time.time()
+    key = f"{client_ip}:{email.strip().lower()}"
+    recent = [ts for ts in _FAILED_LOGIN_ATTEMPTS.get(key, []) if now - ts < LOGIN_WINDOW_SECONDS]
+    _FAILED_LOGIN_ATTEMPTS[key] = recent
+    if len(recent) >= LOGIN_MAX_ATTEMPTS:
+        retry_after = max(1, int(LOGIN_WINDOW_SECONDS - (now - recent[0])))
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Demasiados intentos fallidos de acceso. Cuenta bloqueada temporalmente ({retry_after}s).",
+            headers={"Retry-After": str(retry_after)},
+        )
+
+
+def record_failed_login(client_ip: str, email: str) -> None:
+    key = f"{client_ip}:{email.strip().lower()}"
+    _FAILED_LOGIN_ATTEMPTS.setdefault(key, []).append(time.time())
+
+
+def clear_failed_logins(client_ip: str, email: str) -> None:
+    _FAILED_LOGIN_ATTEMPTS.pop(f"{client_ip}:{email.strip().lower()}", None)
 
 
 def is_demo_impersonation_allowed() -> bool:

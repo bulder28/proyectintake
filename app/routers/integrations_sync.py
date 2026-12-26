@@ -262,7 +262,7 @@ def sync_task_to_trello(
             detail = str(exc)
     else:
         if is_create:
-            task.external_trello_card_id = hashlib.md5(f"trello-card-{task.id}".encode()).hexdigest()[:24]
+            task.external_trello_card_id = hashlib.sha256(f"trello-card-{task.id}".encode()).hexdigest()[:24]
 
     db.add(
         IntegrationOutbox(

@@ -98,7 +98,10 @@ def is_local_private_url(url: str) -> bool:
         return True
     try:
         ip = ipaddress.ip_address(host)
-        return ip.is_loopback or ip.is_private or ip.is_link_local
+        # Bloquear explícitamente metadatos cloud link-local (169.254.169.254), 0.0.0.0 y multicast (SSRF)
+        if ip.is_link_local or ip.is_multicast or ip.is_unspecified:
+            return False
+        return ip.is_loopback or ip.is_private
     except ValueError:
         return False
 
@@ -162,8 +165,8 @@ def list_installed_local_models(base_url: str) -> dict[str, Any]:
                 data = r.json()
                 models = [m.get("name", "") for m in (data.get("models") or []) if m.get("name")]
                 return {"reachable": True, "engine": "ollama", "models": models}
-        except Exception:
-            pass
+        except (httpx.HTTPError, ValueError):
+            models = []
 
         # 2. Intentar OpenAI-compatible local (/v1/models — LM Studio / vLLM / LocalAI)
         try:
@@ -173,8 +176,8 @@ def list_installed_local_models(base_url: str) -> dict[str, Any]:
                 data = r.json()
                 models = [m.get("id", "") for m in (data.get("data") or []) if m.get("id")]
                 return {"reachable": True, "engine": "openai_local", "models": models}
-        except Exception:
-            pass
+        except (httpx.HTTPError, ValueError):
+            models = []
 
     return {"reachable": False, "engine": "offline", "models": []}
 
