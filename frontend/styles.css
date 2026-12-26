@@ -2405,3 +2405,85 @@ textarea { min-height: 70px; resize: vertical; }
 .gate-led {
   border-radius: 50% !important;
 }
+
+
+/* ==================== PANTALLA DE AUTENTICACIÓN CORPORATIVA STULZ (FULL-SCREEN) ==================== */
+.stulz-login-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 2500;
+  background: #ECEEF2;
+  background-image: linear-gradient(to right, rgba(24, 28, 34, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(24, 28, 34, 0.04) 1px, transparent 1px);
+  background-size: 28px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+[data-theme="dark"] .stulz-login-screen {
+  background: #0E1014;
+  background-image: linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+.stulz-login-card {
+  width: 460px;
+  max-width: 96vw;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-top: 5px solid #E30613;
+  box-shadow: 0 24px 64px rgba(17, 19, 23, 0.18);
+}
+.stulz-login-brandbar {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 22px 24px 18px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+.stulz-login-logo {
+  height: 62px;
+  width: auto;
+  display: block;
+  flex-shrink: 0;
+}
+.stulz-login-kicker {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.9px;
+  color: #E30613;
+  margin-bottom: 2px;
+}
+.stulz-login-title {
+  margin: 0 0 3px 0;
+  font-size: 19px;
+  font-weight: 900;
+  color: var(--color-text-primary);
+}
+.stulz-login-sub {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.stulz-login-body {
+  padding: 22px 24px 20px;
+}
+.stulz-login-submit {
+  width: 100%;
+  padding: 11px 16px !important;
+  font-size: 13px !important;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  margin-top: 4px;
+}
+.stulz-login-foot {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--color-text-muted);
+}

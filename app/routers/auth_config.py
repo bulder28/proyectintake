@@ -81,9 +81,9 @@ class UserUpdateRequest(BaseModel):
 
 @router.get("/security/mode")
 def get_auth_mode():
-    """Indica al frontend si el servidor opera en modo demo o producción endurecida (sin exponer usuarios)."""
+    """Indica al frontend si el servidor opera en modo producción endurecida (por defecto) o demo."""
     return {
-        "app_env": os.getenv("APP_ENV", "demo").strip().lower(),
+        "app_env": os.getenv("APP_ENV", "production").strip().lower(),
         "demo_impersonation_allowed": is_demo_impersonation_allowed(),
     }
 
@@ -92,7 +92,7 @@ def get_auth_mode():
 def get_security_posture(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Panel de auditoría de postura de seguridad on-premise."""
     require_roles(user, ["PMO_EXECUTIVE", "INTERNAL_DEVELOPER"], "consultar la postura de seguridad del entorno")
-    env = os.getenv("APP_ENV", "demo").strip().lower()
+    env = os.getenv("APP_ENV", "production").strip().lower()
     secret_now = os.getenv("APP_SECRET_KEY", SECRET_KEY)
     integ = get_config_value(db, "integrations_settings", {})
     return {

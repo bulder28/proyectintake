@@ -17,18 +17,18 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import AuditLog, Project, ProjectIntake, User
 
-APP_ENV = os.getenv("APP_ENV", "demo").strip().lower()  # demo | production
+APP_ENV = os.getenv("APP_ENV", "production").strip().lower()  # production (defecto seguro) | demo
 SECRET_KEY = os.getenv("APP_SECRET_KEY", "proyectintake-local-dev-secret-key-2026")
 TOKEN_TTL_SECONDS = int(os.getenv("TOKEN_TTL_SECONDS", str(60 * 60 * 12)))  # 12 horas por defecto
 PBKDF2_ITERATIONS = 310_000
 
 
 def is_demo_impersonation_allowed() -> bool:
-    """En APP_ENV=production la suplantación por cabecera X-Demo-User-Id queda SIEMPRE deshabilitada."""
+    """Por defecto SIEMPRE exige autenticación real (Bearer Token). Solo en APP_ENV=demo con ALLOW_DEMO_IMPERSONATION=true permite cambio rápido."""
     env = os.getenv("APP_ENV", APP_ENV).strip().lower()
     if env == "production":
         return False
-    override = os.getenv("ALLOW_DEMO_IMPERSONATION", "true").strip().lower()
+    override = os.getenv("ALLOW_DEMO_IMPERSONATION", "false").strip().lower()
     return override in ("1", "true", "yes")
 
 

@@ -795,14 +795,30 @@ async function bootstrap() {
   document.getElementById('btn-help-center')?.addEventListener('click', () => openHelpCenterModal('tour'));
 
   const secMode = await apiFetch('/api/security/mode').catch(() => ({
-    app_env: 'demo',
-    demo_impersonation_allowed: true,
+    app_env: 'production',
+    demo_impersonation_allowed: false,
   }));
   state.securityMode = secMode;
 
+  const topbarEl = document.getElementById('app-topbar');
+  const bodyEl = document.getElementById('jira-body');
+  const gateEl = document.getElementById('login-gate');
   const switcher = document.getElementById('role-switcher');
   const sessionLabel = document.getElementById('user-session-label');
   const logoutBtn = document.getElementById('btn-logout');
+
+  const showAppShell = () => {
+    gateEl?.classList.add('hidden');
+    topbarEl?.classList.remove('hidden');
+    bodyEl?.classList.remove('hidden');
+  };
+
+  const showLoginGateOnly = () => {
+    topbarEl?.classList.add('hidden');
+    bodyEl?.classList.add('hidden');
+    gateEl?.classList.remove('hidden');
+    setTimeout(() => document.getElementById('login-email')?.focus(), 50);
+  };
 
   const syncAvatar = () => {
     if (!state.currentUser) return;
@@ -816,22 +832,21 @@ async function bootstrap() {
         : 'avatar-green'
     }`;
     if (sessionLabel) {
-      sessionLabel.textContent = `${state.currentUser.full_name.split('(')[0].trim()} · ${ROLE_LABELS[state.currentUser.role] || state.currentUser.role}`;
+      sessionLabel.textContent = `${state.currentUser.full_name.split('(')[0].trim()} · ${state.currentUser.department_name || ROLE_LABELS[state.currentUser.role] || state.currentUser.role}`;
     }
   };
 
   if (!secMode.demo_impersonation_allowed) {
-    // Modo Producción Endurecido: oculta el selector demo y exige login con Bearer Token
+    // Autenticación Corporativa Obligatoria nada más entrar (Bearer Token)
     switcher.classList.add('hidden');
     sessionLabel?.classList.remove('hidden');
     logoutBtn?.classList.remove('hidden');
 
     const ensureProductionSession = () =>
       new Promise((resolve) => {
-        const gate = document.getElementById('login-gate');
         const form = document.getElementById('login-gate-form');
         const errBox = document.getElementById('login-gate-error');
-        gate.classList.remove('hidden');
+        showLoginGateOnly();
         form.onsubmit = async (ev) => {
           ev.preventDefault();
           errBox.classList.add('hidden');
@@ -843,11 +858,11 @@ async function bootstrap() {
             });
             setAccessToken(res.access_token);
             state.currentUser = res.user;
-            gate.classList.add('hidden');
             form.reset();
+            showAppShell();
             resolve(res.user);
           } catch (err) {
-            errBox.textContent = err.message || 'Credenciales inválidas';
+            errBox.textContent = err.message || 'Credenciales inválidas. Verifica tu correo y contraseña.';
             errBox.classList.remove('hidden');
           }
         };
@@ -856,6 +871,7 @@ async function bootstrap() {
     if (getAccessToken()) {
       try {
         state.currentUser = await apiFetch('/api/auth/me');
+        showAppShell();
       } catch {
         clearAccessToken();
         await ensureProductionSession();
@@ -873,7 +889,8 @@ async function bootstrap() {
       window.location.reload();
     });
   } else {
-    // Modo Demo Local: selector rápido de roles RBAC
+    // Modo Demo Local explícito (solo si el administrador arranca con APP_ENV=demo y ALLOW_DEMO_IMPERSONATION=true)
+    showAppShell();
     clearAccessToken();
     const [users, departments] = await Promise.all([apiFetch('/api/demo-users'), apiFetch('/api/departments')]);
     state.users = users;

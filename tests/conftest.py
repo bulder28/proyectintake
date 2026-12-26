@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event
@@ -16,7 +17,10 @@ from app.seed import ensure_multi_department_workspaces, seed_initial_data
 
 
 @pytest.fixture()
-def test_env():
+def test_env(monkeypatch):
+    # En pruebas funcionales E2E habilitamos cabecera X-Demo-User-Id; test_production_hardening prueba APP_ENV=production estricto
+    monkeypatch.setenv("APP_ENV", "demo")
+    monkeypatch.setenv("ALLOW_DEMO_IMPERSONATION", "true")
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
