@@ -1965,3 +1965,38 @@ textarea { min-height: 70px; resize: vertical; }
   white-space: nowrap;
   overflow: hidden;
 }
+
+
+/* Botón Pantalla Completa / Salir Pantalla Completa siempre claramente visible */
+.btn-fs-top {
+  background: #F3F4F6;
+  border: 1.5px solid #9CA3AF;
+  color: #111317;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+.btn-fs-top:hover {
+  border-color: #E30613;
+  color: #E30613;
+  background: #FDECEC;
+}
+.btn-fs-top.is-fullscreen-active {
+  background: #E30613 !important;
+  border-color: #E30613 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 2px 8px rgba(227, 6, 19, 0.35);
+}
+.btn-fs-top.is-fullscreen-active:hover {
+  background: #B80510 !important;
+  border-color: #B80510 !important;
+}
+[data-theme="dark"] .btn-fs-top {
+  background: #1F242D;
+  border-color: #4B5563;
+  color: #F3F4F6;
+}

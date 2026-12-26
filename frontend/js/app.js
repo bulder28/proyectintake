@@ -706,27 +706,69 @@ async function bootstrap() {
     applyTheme(cur === 'dark' ? 'light' : 'dark');
   });
 
-  // Botón Pantalla Completa (modo panel industrial HMI)
+  // Modo Pantalla Completa Industrial (auto-apertura + botón "Salir pantalla completa" siempre visible)
   const fsBtn = document.getElementById('btn-toggle-fullscreen');
+  let userExitedFullscreen = false;
+
+  const isInFullscreen = () =>
+    Boolean(document.fullscreenElement || window.innerHeight >= screen.height - 2);
+
   const syncFsBtn = () => {
     if (!fsBtn) return;
     const isFs = Boolean(document.fullscreenElement);
-    fsBtn.textContent = isFs ? '🗗' : '⛶';
-    fsBtn.title = isFs ? 'Salir de pantalla completa (Esc)' : 'Ver a pantalla completa';
-    fsBtn.classList.toggle('is-fullscreen-active', isFs);
+    if (isFs) {
+      fsBtn.textContent = '✕ Salir pantalla completa';
+      fsBtn.title = 'Salir del modo pantalla completa (Esc)';
+      fsBtn.classList.add('is-fullscreen-active');
+    } else {
+      fsBtn.textContent = '⛶ Pantalla completa';
+      fsBtn.title = 'Abrir aplicación en pantalla completa';
+      fsBtn.classList.remove('is-fullscreen-active');
+    }
   };
-  fsBtn?.addEventListener('click', async () => {
+
+  const enterFullscreenSafe = async () => {
+    if (document.fullscreenElement || userExitedFullscreen) return;
+    try {
+      await document.documentElement.requestFullscreen();
+    } catch {
+      // Los navegadores modernos requieren un primer clic del usuario si no se abre con --start-fullscreen
+    }
+    syncFsBtn();
+  };
+
+  fsBtn?.addEventListener('click', async (ev) => {
+    ev.stopPropagation();
     try {
       if (!document.fullscreenElement) {
+        userExitedFullscreen = false;
         await document.documentElement.requestFullscreen();
       } else {
+        userExitedFullscreen = true;
         await document.exitFullscreen();
       }
     } catch {
-      showToast('El navegador bloqueó el modo pantalla completa', 'info');
+      showToast('Usa F11 o el lanzador abrir_stulz_pantalla_completa.bat para pantalla completa nativa', 'info');
     }
+    syncFsBtn();
   });
-  document.addEventListener('fullscreenchange', syncFsBtn);
+
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement) {
+      userExitedFullscreen = true;
+    }
+    syncFsBtn();
+  });
+
+  // Intento automático al abrir + activación fluida en la primera interacción si el navegador bloqueó el arranque directo
+  enterFullscreenSafe();
+  const autoFsOnce = () => {
+    if (!document.fullscreenElement && !userExitedFullscreen && !isInFullscreen()) {
+      enterFullscreenSafe();
+    }
+    document.removeEventListener('pointerdown', autoFsOnce, true);
+  };
+  document.addEventListener('pointerdown', autoFsOnce, true);
   syncFsBtn();
 
   document.getElementById('btn-toggle-guide')?.addEventListener('click', () => {
