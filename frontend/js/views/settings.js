@@ -8,7 +8,7 @@ export async function renderSettingsView(root) {
     apiFetch('/api/integrations/outbox'),
     apiFetch('/api/audit-logs'),
     canEdit ? apiFetch('/api/security/posture').catch(() => null) : Promise.resolve(null),
-    apiFetch('/api/ai/status').catch(() => ({ configured: false, provider: 'gemini', model: 'gemini-3.5-flash-lite' })),
+    apiFetch('/api/ai/status').catch(() => ({ configured: false, local_only: true, provider: 'ollama', model: 'qwen2.5:7b', base_url: 'http://127.0.0.1:11434/v1' })),
     canEdit ? apiFetch('/api/users').catch(() => []) : Promise.resolve([]),
   ]);
   const aiCfg = cfg.ai_agent_settings?.value || {};
@@ -29,41 +29,42 @@ export async function renderSettingsView(root) {
     `<span class="badge ${ok ? 'badge-green' : 'badge-amber'}">${ok ? '✓ ' + yesText : '⚠ ' + noText}</span>`;
 
   root.innerHTML = `
-    <!-- Agente IA Real (Gemini / OpenAI / Ollama Local On-Premise) -->
+    <!-- Agente IA 100% Local / On-Premise (Privacidad Estricta — Cero Nube) -->
     <div class="card mb-16">
       <div class="card-header">
         <div>
-          <h2 class="card-title">✨ Agente IA Real (Copiloto con Tool-Calling sobre el Proyecto)</h2>
-          <p class="card-sub">Conecta un modelo real (Google Gemini, OpenAI/Groq o Ollama 100% local en tu VM) para guiar a cualquier usuario sin tecnicismos</p>
+          <h2 class="card-title">🔒 Agente IA 100% Local On-Premise (Cero Nube)</h2>
+          <p class="card-sub">Bloqueo estricto de APIs externas: todos los datos de STULZ permanecen en tu PC o red privada LAN (Ollama, LM Studio o vLLM interno)</p>
         </div>
-        <span class="badge ${aiStatus.configured ? 'badge-green' : 'badge-amber'}">${aiStatus.configured ? `✓ Conectado (${escapeHtml(aiStatus.provider.toUpperCase())} · ${escapeHtml(aiStatus.model)})` : '⚠ Pendiente de configurar'}</span>
+        <span class="badge ${aiStatus.configured ? 'badge-green' : 'badge-amber'}">${aiStatus.configured ? `🔒 Activo Local (${escapeHtml(aiStatus.provider.toUpperCase())} · ${escapeHtml(aiStatus.model)})` : '🔒 Desactivado (Solo Local)'}</span>
       </div>
       <form id="ai-cfg-form">
         <div class="form-grid">
           <div class="form-group">
-            <label>Proveedor LLM Real</label>
+            <label>Motor LLM Local / Red Privada</label>
             <select name="provider" id="ai-provider-select">
-              <option value="gemini" ${(aiCfg.provider || aiStatus.provider) === 'gemini' ? 'selected' : ''}>Google Gemini (gemini-3.5-flash-lite — recomendado)</option>
-              <option value="openai" ${(aiCfg.provider || aiStatus.provider) === 'openai' ? 'selected' : ''}>OpenAI / Compatible (OpenAI, Groq, OpenRouter)</option>
-              <option value="ollama" ${(aiCfg.provider || aiStatus.provider) === 'ollama' ? 'selected' : ''}>Ollama Local (100% Privado en tu PC o VM)</option>
+              <option value="ollama" ${(aiCfg.provider || aiStatus.provider) === 'ollama' ? 'selected' : ''}>Ollama Local (http://127.0.0.1:11434/v1)</option>
+              <option value="lmstudio" ${(aiCfg.provider || aiStatus.provider) === 'lmstudio' ? 'selected' : ''}>LM Studio Local (http://127.0.0.1:1234/v1)</option>
+              <option value="lan_llm" ${(aiCfg.provider || aiStatus.provider) === 'lan_llm' ? 'selected' : ''}>Servidor LLM en Red Interna LAN (VM / vLLM / Ollama)</option>
             </select>
           </div>
           <div class="form-group">
-            <label>Modelo</label>
-            <input type="text" name="model" id="ai-model-input" value="${escapeHtml(aiCfg.model || aiStatus.model || 'gemini-3.5-flash-lite')}" placeholder="gemini-3.5-flash-lite / gpt-4o-mini / qwen2.5:7b" />
+            <label>Modelo local instalado</label>
+            <input type="text" name="model" id="ai-model-input" value="${escapeHtml(aiCfg.model || aiStatus.model || 'qwen2.5:7b')}" placeholder="qwen2.5:7b / llama3.1:8b / mistral" />
           </div>
-          <div class="form-group">
-            <label>API Key ${aiCfg.has_api_key ? '(guardada: ' + escapeHtml(aiCfg.api_key || '••••') + ' — déjala vacía para mantenerla)' : '(no requerida para Ollama local)'}</label>
-            <input type="password" name="api_key" autocomplete="off" placeholder="${aiCfg.has_api_key ? '•••••••• (dejar en blanco para conservar)' : 'AIzaSy... o sk-...'}" />
+          <div class="form-group full">
+            <label>URL del servidor local o LAN privada (solo localhost / 10.x / 172.16-31.x / 192.168.x / .local)</label>
+            <input type="url" name="base_url" id="ai-baseurl-input" required value="${escapeHtml(aiCfg.base_url || aiStatus.base_url || 'http://127.0.0.1:11434/v1')}" placeholder="http://127.0.0.1:11434/v1" />
           </div>
-          <div class="form-group">
-            <label>Base URL (opcional — útil para Ollama o Groq/OpenRouter)</label>
-            <input type="url" name="base_url" id="ai-baseurl-input" value="${escapeHtml(aiCfg.base_url || '')}" placeholder="https://generativelanguage.googleapis.com/v1beta o http://127.0.0.1:11434/v1" />
+          <div class="form-group full">
+            <label class="check-row"><input type="checkbox" name="enabled" ${aiCfg.enabled ? 'checked' : ''} /> Activar Copiloto IA Local (desmarca para mantener la app sin IA)</label>
           </div>
         </div>
+        <div id="ai-detected-models" class="muted mb-8" style="font-size:12px;"></div>
         <div class="flex" style="gap:8px;margin-top:6px;">
-          <button type="submit" class="btn btn-primary btn-sm" ${!canEdit ? 'disabled' : ''}>Guardar Configuración IA</button>
-          <button type="button" class="btn btn-outline btn-sm" id="btn-test-ai" ${!canEdit ? 'disabled' : ''}>⚡ Probar Conexión Real</button>
+          <button type="submit" class="btn btn-primary btn-sm" ${!canEdit ? 'disabled' : ''}>Guardar IA Local</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-detect-local-models" ${!canEdit ? 'disabled' : ''}>🔍 Detectar modelos locales</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-test-ai" ${!canEdit ? 'disabled' : ''}>⚡ Probar Conexión Local</button>
         </div>
       </form>
     </div>
@@ -154,6 +155,7 @@ export async function renderSettingsView(root) {
                 <span>Hashing de contraseñas</span><span class="badge badge-green">✓ PBKDF2-SHA256</span>
                 <span>CORS restringido a orígenes explícitos</span>${badgeBool(posture.cors_restricted, 'Restringido', 'Abierto (*)')}
                 <span>Cabeceras OWASP (X-Frame, nosniff, no-store)</span>${badgeBool(posture.security_headers_enabled, 'Activas', 'Inactivas')}
+                <span>Privacidad IA (Cero envío a nube externa)</span>${badgeBool(posture.ai_local_only_enforced, 'Solo IA Local/LAN', 'Nube permitida')}
                 <span>Secretos Webhooks (Jira / Trello / CI-CD)</span><span class="muted">${posture.jira_webhook_secret_configured ? '✓Jira' : '○Jira'} · ${posture.trello_hmac_secret_configured ? '✓Trello' : '○Trello'} · ${posture.cicd_ingest_token_configured ? '✓CI/CD' : '○CI/CD'}</span>
                 <span>Motor de Base de Datos</span><span class="badge badge-blue">${escapeHtml(posture.db_url_type.toUpperCase())}</span>
               </div>
@@ -421,15 +423,41 @@ export async function renderSettingsView(root) {
     const p = e.target.value;
     const mEl = root.querySelector('#ai-model-input');
     const uEl = root.querySelector('#ai-baseurl-input');
-    if (p === 'gemini') {
-      if (mEl) mEl.value = 'gemini-3.5-flash-lite';
-      if (uEl) uEl.value = '';
-    } else if (p === 'openai') {
-      if (mEl) mEl.value = 'gpt-4o-mini';
-      if (uEl) uEl.value = 'https://api.openai.com/v1';
-    } else if (p === 'ollama') {
+    if (p === 'ollama') {
       if (mEl) mEl.value = 'qwen2.5:7b';
       if (uEl) uEl.value = 'http://127.0.0.1:11434/v1';
+    } else if (p === 'lmstudio') {
+      if (mEl) mEl.value = 'local-model';
+      if (uEl) uEl.value = 'http://127.0.0.1:1234/v1';
+    } else if (p === 'lan_llm') {
+      if (mEl) mEl.value = 'qwen2.5:7b';
+      if (uEl) uEl.value = 'http://192.168.1.100:11434/v1';
+    }
+  });
+
+  root.querySelector('#btn-detect-local-models')?.addEventListener('click', async () => {
+    const uEl = root.querySelector('#ai-baseurl-input');
+    const out = root.querySelector('#ai-detected-models');
+    try {
+      const res = await apiFetch(`/api/ai/local-models?base_url=${encodeURIComponent(uEl.value.trim())}`);
+      if (!res.reachable) {
+        out.innerHTML = `<span style="color:var(--red-text);">⚠️ No responde ningún servidor LLM en <code>${escapeHtml(res.base_url)}</code>. Arranca Ollama o LM Studio primero.</span>`;
+        return;
+      }
+      if (!res.models.length) {
+        out.innerHTML = `<span style="color:var(--amber-text);">✓ Servidor local conectado (${escapeHtml(res.engine)}), pero no hay modelos descargados. Ejecuta <code>ollama pull qwen2.5:7b</code>.</span>`;
+        return;
+      }
+      out.innerHTML = `<strong>✓ Modelos locales encontrados (clic para elegir):</strong> ` +
+        res.models.map((m) => `<button type="button" class="help-term-pill pick-local-model" data-m="${escapeHtml(m)}">${escapeHtml(m)}</button>`).join(' ');
+      out.querySelectorAll('.pick-local-model').forEach((b) => {
+        b.addEventListener('click', () => {
+          root.querySelector('#ai-model-input').value = b.dataset.m;
+          showToast(`Modelo local seleccionado: ${b.dataset.m}`, 'success');
+        });
+      });
+    } catch (err) {
+      showToast(err.message, 'error');
     }
   });
 
@@ -442,16 +470,15 @@ export async function renderSettingsView(root) {
         body: {
           updates: {
             ai_agent_settings: {
-              enabled: true,
-              provider: String(fd.get('provider') || 'gemini'),
+              enabled: fd.get('enabled') === 'on',
+              provider: String(fd.get('provider') || 'ollama'),
               model: String(fd.get('model') || '').trim(),
-              api_key: String(fd.get('api_key') || '').trim(),
               base_url: String(fd.get('base_url') || '').trim(),
             },
           },
         },
       });
-      showToast('Configuración del Agente IA guardada', 'success');
+      showToast('Configuración de IA 100% Local guardada', 'success');
       renderSettingsView(root);
     } catch (err) {
       showToast(err.message, 'error');

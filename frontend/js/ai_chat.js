@@ -23,16 +23,16 @@ async function refreshAiStatus() {
   try {
     chatState.status = await apiFetch('/api/ai/status');
   } catch {
-    chatState.status = { configured: false, provider: 'gemini', model: 'gemini-3.5-flash-lite' };
+    chatState.status = { configured: false, local_only: true, provider: 'ollama', model: 'qwen2.5:7b' };
   }
   const pill = document.getElementById('ai-status-pill');
   if (pill && chatState.status) {
     if (chatState.status.configured) {
       pill.className = 'badge badge-green';
-      pill.textContent = `● ${chatState.status.provider.toUpperCase()} · ${chatState.status.model}`;
+      pill.textContent = `🔒 LOCAL · ${chatState.status.provider.toUpperCase()} (${chatState.status.model})`;
     } else {
       pill.className = 'badge badge-amber';
-      pill.textContent = '○ Sin proveedor IA conectado';
+      pill.textContent = '🔒 Solo IA Local (Sin activar)';
     }
   }
 }
@@ -68,19 +68,18 @@ function renderMessages() {
   if (chatState.status && !chatState.status.configured) {
     box.innerHTML = `
       <div class="ai-setup-card">
-        <h4 style="margin:0 0 6px 0;color:var(--blue-text);">✨ Activa el Agente IA Real (sin bots simulados)</h4>
+        <h4 style="margin:0 0 6px 0;color:var(--blue-text);">🔒 IA 100% Local y Privada (Cero Nube)</h4>
         <p style="margin:0 0 8px 0;font-size:12.5px;line-height:1.5;">
-          Este copiloto utiliza un <strong>modelo de lenguaje real con acceso en vivo a tus datos</strong> (diagnostica Gates, detecta requisitos ambiguos, revisa capacidad semanal y redacta borradores de solicitudes).
+          Por seguridad y confidencialidad de <strong>STULZ</strong>, ProyectIntake <strong>bloquea cualquier envío a APIs externas en la nube</strong>. El Agente IA solo se conecta a un modelo ejecutándose en tu propio PC o servidor interno LAN:
         </p>
         <div style="font-size:12px;color:var(--text-secondary);margin-bottom:10px;">
-          Elige en 30 segundos cualquiera de estas 3 opciones reales:
-          <ul style="margin:6px 0 0 18px;padding:0;line-height:1.55;">
-            <li><strong>Google Gemini</strong> (<code>gemini-3.5-flash-lite</code> — tiene capa gratuita en Google AI Studio).</li>
-            <li><strong>OpenAI / Groq / OpenRouter</strong> (cualquier endpoint compatible).</li>
-            <li><strong>Ollama Local (100% Privado On-Premise)</strong> en tu propio PC o VM sin enviar datos fuera.</li>
-          </ul>
+          <ol style="margin:6px 0 0 18px;padding:0;line-height:1.6;">
+            <li>Instala <strong>Ollama</strong> (<code>ollama.com</code>) o <strong>LM Studio</strong> en tu equipo o VM interna.</li>
+            <li>Descarga un modelo local rápido: <code>ollama pull qwen2.5:7b</code> (o <code>llama3.1:8b</code>).</li>
+            <li>Actívalo en <strong>⚙️ Configuración → Agente IA 100% Local</strong> y pulsa <em>Detectar modelos locales</em>.</li>
+          </ol>
         </div>
-        <button type="button" class="btn btn-primary btn-sm" id="btn-ai-goto-settings">⚙️ Configurar Proveedor IA ahora →</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-ai-goto-settings">⚙️ Configurar IA Local (Ollama / LM Studio) →</button>
       </div>
     `;
     box.querySelector('#btn-ai-goto-settings')?.addEventListener('click', () => {

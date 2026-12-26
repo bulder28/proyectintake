@@ -1,16 +1,22 @@
-"""Motor de Agente IA Real con Tool-Calling en vivo sobre ProyectIntake.
+"""Motor de Agente IA 100% LOCAL / ON-PREMISE (Privacidad Estricta — Cero Nube).
 
-Soporta 3 proveedores reales (sin bots simulados):
-  - `gemini`: Google Gemini REST API (generateContent + functionDeclarations)
-  - `openai`: OpenAI y compatibles (OpenAI, Groq, OpenRouter, Azure, vLLM) vía /chat/completions + tools
-  - `ollama`: Modelos locales On-Premise en tu VM/red local vía Ollama OpenAI-compatible (/v1/chat/completions)
+Política de privacidad corporativa STULZ:
+  - PROHIBIDO enviar datos de proyectos, mantenimiento, ingeniería o presupuestos a APIs en la nube.
+  - Solo permite servidores LLM ejecutándose en local (`127.0.0.1`, `localhost`, `host.docker.internal`)
+    o en la red privada corporativa LAN (RFC 1918: `10.x.x.x`, `172.16-31.x.x`, `192.168.x.x`, `.local`, `.internal`).
+  - Motores soportados con Tool-Calling real sobre la BD:
+      * `ollama`: Ollama local / VM (`http://127.0.0.1:11434/v1`, ej. `qwen2.5:7b`, `llama3.1:8b`, `mistral`)
+      * `lmstudio`: LM Studio local (`http://127.0.0.1:1234/v1`)
+      * `lan_llm`: Servidor privado en red corporativa (vLLM / LocalAI / Ollama en VM interna)
 """
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 from sqlalchemy import select
@@ -35,6 +41,20 @@ from app.rules import (
     evaluate_project_next_gate,
 )
 
+ALLOWED_LOCAL_PROVIDERS = {"ollama", "lmstudio", "lan_llm"}
+
+DEFAULT_LOCAL_MODELS = {
+    "ollama": "qwen2.5:7b",
+    "lmstudio": "local-model",
+    "lan_llm": "qwen2.5:7b",
+}
+
+DEFAULT_LOCAL_BASE_URLS = {
+    "ollama": "http://127.0.0.1:11434/v1",
+    "lmstudio": "http://127.0.0.1:1234/v1",
+    "lan_llm": "http://192.168.1.100:11434/v1",
+}
+
 ROLE_NAMES_ES = {
     "DEPARTMENT_REQUESTER": "Departamento Solicitante (Propietario de negocio / Usuario UAT)",
     "INTERNAL_DEVELOPER": "Desarrollador Interno (Líder técnico y ejecución)",
@@ -45,7 +65,7 @@ VIEW_DESCRIPTIONS_ES = {
     "dashboard": "Inicio adaptado al perfil (alertas, KPIs y resumen de cartera)",
     "intake": "Módulo 1 · Recepción de peticiones (Project Intake) y enrutamiento en 2 carriles",
     "capacity": "Capacidad semanal consolidada del equipo de desarrollo",
-    "settings": "Configuración de umbrales, conectores Jira/Trello/SMTP, Agente IA y Postura de Seguridad",
+    "settings": "Configuración de umbrales, conectores Jira/Trello/SMTP, Agente IA Local y Postura de Seguridad",
     "summary": "Resumen general del proyecto activo y estado de su puerta de revisión (Gate)",
     "timeline": "Módulo 3 · Cronograma Gantt interactivo, hitos SDLC y Feature Freeze",
     "board": "Módulo 4 · Tablero Kanban con límites WIP y confirmación de pruebas internas",
@@ -58,65 +78,67 @@ VIEW_DESCRIPTIONS_ES = {
     "releases": "Módulo 5 · Despliegue seguro, Sala de Datos SHA-256, Handoff en 6 ejes, Acta y Adopción/DORA",
 }
 
-DEFAULT_MODELS = {
-    "gemini": "gemini-3.5-flash-lite",
-    "openai": "gpt-4o-mini",
-    "ollama": "qwen2.5:7b",
-}
 
-DEFAULT_BASE_URLS = {
-    "gemini": "https://generativelanguage.googleapis.com/v1beta",
-    "openai": "https://api.openai.com/v1",
-    "ollama": "http://127.0.0.1:11434/v1",
-}
+def is_local_private_url(url: str) -> bool:
+    """Valida estrictamente que la URL apunta a localhost o a una dirección privada LAN (nunca Internet/Nube)."""
+    if not url:
+        return False
+    try:
+        parsed = urlparse(url.strip())
+    except ValueError:
+        return False
+    if parsed.scheme not in ("http", "https"):
+        return False
+    host = (parsed.hostname or "").strip().lower()
+    if not host:
+        return False
+    if host in ("localhost", "127.0.0.1", "::1", "host.docker.internal", "ollama"):
+        return True
+    if host.endswith(".local") or host.endswith(".internal") or host.endswith(".lan"):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+        return ip.is_loopback or ip.is_private or ip.is_link_local
+    except ValueError:
+        return False
+
+
+def validate_local_ai_config(cfg: dict[str, Any]) -> None:
+    """Bloquea cualquier intento de configurar un proveedor externo o URL pública."""
+    provider = str(cfg.get("provider") or "ollama").strip().lower()
+    if provider not in ALLOWED_LOCAL_PROVIDERS:
+        raise ValueError(
+            f"Modo Privacidad Local Activo: el proveedor '{provider}' está bloqueado porque envía datos a la nube. "
+            "Solo se permiten motores locales/LAN: 'ollama', 'lmstudio' o 'lan_llm'."
+        )
+    base_url = str(cfg.get("base_url") or DEFAULT_LOCAL_BASE_URLS[provider]).strip()
+    if not is_local_private_url(base_url):
+        raise ValueError(
+            f"Modo Privacidad Local Activo: la URL '{base_url}' no pertenece a localhost ni a la red privada LAN. "
+            "No se permite enviar información de proyectos fuera de la red corporativa."
+        )
 
 
 def resolve_ai_settings(db: Session) -> dict[str, Any]:
-    """Combina configuración guardada en system_config['ai_agent_settings'] con variables de entorno."""
+    """Resuelve exclusivamente configuración de IA local/LAN (ignora siempre claves de nube externas)."""
     stored = get_config_value(db, "ai_agent_settings", {}) or {}
-    provider = (stored.get("provider") or os.getenv("AI_PROVIDER") or "").strip().lower()
+    raw_provider = str(stored.get("provider") or os.getenv("AI_LOCAL_PROVIDER") or "ollama").strip().lower()
+    provider = raw_provider if raw_provider in ALLOWED_LOCAL_PROVIDERS else "ollama"
 
-    env_gemini = os.getenv("GEMINI_API_KEY", "").strip()
-    env_openai = os.getenv("OPENAI_API_KEY", "").strip()
-    env_generic = os.getenv("AI_API_KEY", "").strip()
-    env_ollama = os.getenv("OLLAMA_BASE_URL", "").strip()
+    env_base = os.getenv("OLLAMA_BASE_URL", "").strip() or os.getenv("AI_LOCAL_BASE_URL", "").strip()
+    base_url = (str(stored.get("base_url") or "").strip() or env_base or DEFAULT_LOCAL_BASE_URLS[provider]).rstrip("/")
+    model = (str(stored.get("model") or "").strip() or os.getenv("AI_LOCAL_MODEL", "").strip() or DEFAULT_LOCAL_MODELS[provider]).strip()
+    api_key = str(stored.get("api_key") or "").strip()  # Opcional solo para proxies LAN internos
+    enabled = bool(stored.get("enabled", False)) or bool(env_base)
 
-    if not provider:
-        if env_gemini:
-            provider = "gemini"
-        elif env_openai:
-            provider = "openai"
-        elif env_ollama:
-            provider = "ollama"
-        else:
-            provider = "gemini"
-
-    api_key = (stored.get("api_key") or "").strip()
-    if not api_key:
-        if provider == "gemini":
-            api_key = env_gemini or env_generic
-        elif provider == "openai":
-            api_key = env_openai or env_generic
-        else:
-            api_key = env_generic
-
-    base_url = (stored.get("base_url") or os.getenv("AI_BASE_URL") or (env_ollama if provider == "ollama" else "") or DEFAULT_BASE_URLS.get(provider, "")).strip().rstrip("/")
-    raw_model = (stored.get("model") or os.getenv("AI_MODEL") or DEFAULT_MODELS.get(provider, "gemini-3.5-flash-lite")).strip()
-    # Migración automática de modelos Gemini retirados
-    if provider == "gemini" and raw_model in ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"):
-        model = "gemini-3.5-flash-lite"
-    else:
-        model = raw_model
-    enabled = stored.get("enabled", True)
-
-    configured = bool(enabled) and (
-        (provider == "ollama" and bool(base_url) and bool(model))
-        or (provider in ("gemini", "openai") and bool(api_key) and bool(model))
-    )
+    is_private = is_local_private_url(base_url)
+    configured = bool(enabled and is_private and model and provider in ALLOWED_LOCAL_PROVIDERS)
 
     return {
-        "enabled": bool(enabled),
+        "enabled": enabled,
         "configured": configured,
+        "local_only": True,
+        "is_private_url": is_private,
         "provider": provider,
         "model": model,
         "base_url": base_url,
@@ -124,70 +146,100 @@ def resolve_ai_settings(db: Session) -> dict[str, Any]:
     }
 
 
+def list_installed_local_models(base_url: str) -> dict[str, Any]:
+    """Consulta de forma segura el servidor local (Ollama / LM Studio) para detectar modelos instalados."""
+    if not is_local_private_url(base_url):
+        raise ValueError("Solo se permite consultar modelos en direcciones locales o de red privada LAN.")
+    root = base_url.rstrip("/")
+    ollama_root = root[:-3] if root.endswith("/v1") else root
+    models: list[str] = []
+
+    with httpx.Client(timeout=2.5) as client:
+        # 1. Intentar Ollama nativo (/api/tags)
+        try:
+            r = client.get(f"{ollama_root}/api/tags")
+            if r.status_code == 200:
+                data = r.json()
+                models = [m.get("name", "") for m in (data.get("models") or []) if m.get("name")]
+                return {"reachable": True, "engine": "ollama", "models": models}
+        except Exception:
+            pass
+
+        # 2. Intentar OpenAI-compatible local (/v1/models — LM Studio / vLLM / LocalAI)
+        try:
+            v1_url = root if root.endswith("/v1") else f"{root}/v1"
+            r = client.get(f"{v1_url}/models")
+            if r.status_code == 200:
+                data = r.json()
+                models = [m.get("id", "") for m in (data.get("data") or []) if m.get("id")]
+                return {"reachable": True, "engine": "openai_local", "models": models}
+        except Exception:
+            pass
+
+    return {"reachable": False, "engine": "offline", "models": []}
+
+
 def _tool_definitions() -> list[dict[str, Any]]:
-    """Herramientas reales que el LLM puede invocar para consultar datos en vivo y proponer acciones guiadas."""
+    """Herramientas reales que el LLM local invoca para leer el proyecto y proponer acciones."""
     return [
         {
             "name": "get_portfolio_summary",
-            "description": "Obtiene el estado en vivo de toda la cartera: proyectos activos, fase actual, solicitudes pendientes de admisión y alertas críticas abiertas.",
+            "description": "Obtiene el estado en vivo de los proyectos, solicitudes pendientes y alertas del espacio de trabajo del usuario.",
             "parameters": {"type": "object", "properties": {}, "required": []},
         },
         {
             "name": "get_project_diagnostics",
-            "description": "Analiza en profundidad un proyecto concreto: fase actual, bloqueos exactos del próximo Gate, requisitos, tareas pendientes, riesgos abiertos y estado de UAT/cierre.",
+            "description": "Diagnostica un proyecto concreto del espacio del usuario: fase actual, bloqueos exactos del próximo Gate, tareas y riesgos abiertos.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "project_id": {"type": "integer", "description": "ID numérico del proyecto a diagnosticar."}
+                    "project_id": {"type": "integer", "description": "ID numérico del proyecto."}
                 },
                 "required": ["project_id"],
             },
         },
         {
             "name": "check_requirement_quality",
-            "description": "Analiza el texto de un requisito con el validador oficial de ambigüedad de ProyectIntake para detectar términos subjetivos sin métrica numérica.",
+            "description": "Valida un requisito con el detector oficial de ambigüedades de ProyectIntake.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "title": {"type": "string", "description": "Título del requisito"},
-                    "description": {"type": "string", "description": "Descripción detallada del requisito"},
-                    "acceptance_criteria": {"type": "string", "description": "Criterios de aceptación comprobables"},
+                    "title": {"type": "string"},
+                    "description": {"type": "string"},
+                    "acceptance_criteria": {"type": "string"},
                 },
                 "required": ["title", "description"],
             },
         },
         {
             "name": "get_developer_capacity",
-            "description": "Consulta la carga semanal real consolidada de cada desarrollador interno frente a su límite semanal para recomendar fechas realistas sin provocar bloqueos HTTP 409.",
+            "description": "Consulta la carga semanal consolidada del equipo técnico frente al límite semanal.",
             "parameters": {"type": "object", "properties": {}, "required": []},
         },
         {
             "name": "suggest_navigation",
-            "description": "Añade un botón directo interactivo en la respuesta para llevar al usuario a la pantalla exacta donde debe actuar.",
+            "description": "Añade un botón interactivo para llevar al usuario a la pantalla exacta donde debe actuar.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "view": {
-                        "type": "string",
-                        "description": "Identificador de vista: dashboard, intake, capacity, settings, summary, timeline, board, backlog, list, m2, costs, changes, uat, releases",
-                    },
-                    "label": {"type": "string", "description": "Texto claro del botón, p. ej. 'Ir a Pruebas UAT →'"},
-                    "project_id": {"type": "integer", "description": "Opcional: ID del proyecto a seleccionar"},
+                    "view": {"type": "string"},
+                    "label": {"type": "string"},
+                    "project_id": {"type": "integer"},
                 },
                 "required": ["view", "label"],
             },
         },
         {
             "name": "prepare_intake_draft",
-            "description": "Prepara un borrador estructurado de Solicitud de Proyecto (Módulo 1) para que el usuario pueda abrir el formulario ya pre-rellenado con un clic.",
+            "description": "Prepara un borrador estructurado de Solicitud de Proyecto (Módulo 1) pre-rellenado en 1 clic.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "title": {"type": "string", "description": "Título concreto de la aplicación o mejora"},
-                    "problem_description": {"type": "string", "description": "Descripción clara del problema operativo actual"},
-                    "business_case_time_saved": {"type": "string", "description": "Ahorro de tiempo estimado"},
-                    "business_case_value_added": {"type": "string", "description": "Valor añadido para el negocio"},
-                    "business_case_risk_mitigation": {"type": "string", "description": "Riesgos operativos que mitiga"},
+                    "title": {"type": "string"},
+                    "problem_description": {"type": "string"},
+                    "business_case_time_saved": {"type": "string"},
+                    "business_case_value_added": {"type": "string"},
+                    "business_case_risk_mitigation": {"type": "string"},
                 },
                 "required": ["title", "problem_description", "business_case_time_saved", "business_case_value_added", "business_case_risk_mitigation"],
             },
@@ -286,7 +338,7 @@ def _execute_tool(
         return {
             "has_ambiguity": len(warnings) > 0,
             "warnings": warnings,
-            "advice": "Sustituye los términos subjetivos por métricas comprobables (ej. '< 500 ms', 'en ≤ 3 clics', '99,9% disponibilidad')." if warnings else "Texto claro y libre de términos ambiguos del diccionario.",
+            "advice": "Sustituye los términos subjetivos por métricas comprobables." if warnings else "Texto claro y libre de ambigüedades.",
         }
 
     if name == "get_developer_capacity":
@@ -330,24 +382,22 @@ def _build_system_prompt(user: User, active_view: str, active_project_id: int | 
             )
 
     return (
-        "Eres el Copiloto IA experto integrado dentro de ProyectIntake (plataforma interna de gestión de proyectos de digitalización en 5 módulos).\n"
-        "Tu misión principal es hacer SENCILLA, CLARA Y ACCIONABLE una plataforma empresarial completa para cualquier persona de la empresa.\n\n"
+        "Eres el Copiloto IA 100% Local y Privado de STULZ ProyectIntake (ningún dato sale de la red interna).\n"
+        "Tu misión es hacer SENCILLA, CLARA Y ACCIONABLE la gestión de proyectos para cualquier jefe de departamento, técnico o PMO.\n\n"
         f"CONTEXTO ACTUAL DEL USUARIO:\n"
         f"- Nombre: {user.full_name}\n"
-        f"- Rol RBAC activo: {user.role} — {ROLE_NAMES_ES.get(user.role, user.role)}\n"
+        f"- Rol RBAC: {user.role} — {ROLE_NAMES_ES.get(user.role, user.role)}\n"
         f"- Pantalla actual: {active_view} ({VIEW_DESCRIPTIONS_ES.get(active_view, active_view)})\n"
         f"- {proj_ctx}\n\n"
-        "REGLAS DE COMPORTAMIENTO:\n"
-        "1. Habla siempre en español claro, cercano y sin jerga innecesaria. Si mencionas un término técnico (RTM, MoSCoW, SoD, Gate, WIP, SHA-256, Feature Freeze), explícalo brevemente en lenguaje cotidiano.\n"
-        "2. Usa tus herramientas reales (get_project_diagnostics, get_portfolio_summary, check_requirement_quality, get_developer_capacity) siempre que te pregunten por datos reales, bloqueos, fechas o calidad de textos. NUNCA inventes datos del proyecto.\n"
-        "3. Adapta tus instrucciones al rol del usuario (por ejemplo, recuerda al Desarrollador qué firmas corresponden al Departamento por Separación de Funciones, y guía al Departamento paso a paso).\n"
-        "4. Cuando recomiendes ir a otra pantalla, llama a `suggest_navigation` para dar un botón directo.\n"
-        "5. Si el usuario describe una idea o problema para pedir una nueva app, puedes usar `prepare_intake_draft` para generarle un borrador estructurado listo en 1 clic.\n"
-        "6. Sé conciso y estructurado (viñetas cortas o pasos numerados de máximo 3–5 puntos)."
+        "REGLAS:\n"
+        "1. Responde en español claro, directo y sin jerga innecesaria.\n"
+        "2. Usa las herramientas reales (get_project_diagnostics, get_portfolio_summary, check_requirement_quality, get_developer_capacity) para responder con datos reales de la BD.\n"
+        "3. Si recomiendas visitar una pantalla, invoca `suggest_navigation`.\n"
+        "4. Si el usuario describe una necesidad nueva, invoca `prepare_intake_draft` para pre-rellenar el formulario del Módulo 1."
     )
 
 
-def _call_gemini(
+def _call_local_openai_compatible(
     settings: dict[str, Any],
     system_prompt: str,
     history: list[dict[str, str]],
@@ -356,127 +406,68 @@ def _call_gemini(
     user: User,
     suggested_actions: list[dict[str, Any]],
 ) -> tuple[str, list[str]]:
-    active_model = settings["model"]
-    url = f"{settings['base_url']}/models/{active_model}:generateContent"
-    params = {"key": settings["api_key"]}
-    tools_payload = [{"functionDeclarations": _tool_definitions()}]
-
-    contents: list[dict[str, Any]] = []
-    for h in history[-10:]:
-        role = "model" if h.get("role") == "assistant" else "user"
-        contents.append({"role": role, "parts": [{"text": str(h.get("content", ""))}]})
-    contents.append({"role": "user", "parts": [{"text": user_message}]})
-
-    tools_used: list[str] = []
-    with httpx.Client(timeout=45.0) as client:
-        for _ in range(4):
-            body = {
-                "system_instruction": {"parts": [{"text": system_prompt}]},
-                "contents": contents,
-                "tools": tools_payload,
-                "generationConfig": {"temperature": 0.35},
-            }
-            resp = client.post(url, params=params, json=body)
-            if resp.status_code == 404 and active_model != "gemini-3.5-flash-lite":
-                active_model = "gemini-3.5-flash-lite"
-                settings["model"] = active_model
-                url = f"{settings['base_url']}/models/{active_model}:generateContent"
-                resp = client.post(url, params=params, json=body)
-            if resp.status_code >= 400:
-                detail = resp.text[:400]
-                raise RuntimeError(f"Error de Google Gemini ({resp.status_code}): {detail}")
-            data = resp.json()
-            candidates = data.get("candidates") or []
-            if not candidates:
-                raise RuntimeError("Google Gemini no devolvió candidatos de respuesta.")
-            content = candidates[0].get("content") or {}
-            parts = content.get("parts") or []
-            fn_calls = [p["functionCall"] for p in parts if "functionCall" in p]
-            if not fn_calls:
-                text = "\n".join(p.get("text", "") for p in parts if p.get("text")).strip()
-                return text or "No pude redactar una respuesta en este momento.", tools_used
-
-            contents.append({"role": "model", "parts": parts})
-            response_parts = []
-            for fc in fn_calls:
-                fname = fc["name"]
-                fargs = fc.get("args") or {}
-                tools_used.append(fname)
-                result = _execute_tool(fname, fargs, db, user, suggested_actions)
-                response_parts.append({"functionResponse": {"name": fname, "response": {"result": result}}})
-            contents.append({"role": "user", "parts": response_parts})
-
-    return "He recopilado el contexto del proyecto, pero alcancé el límite de pasos de análisis. Formula una pregunta más concreta.", tools_used
-
-
-def _call_openai_compatible(
-    settings: dict[str, Any],
-    system_prompt: str,
-    history: list[dict[str, str]],
-    user_message: str,
-    db: Session,
-    user: User,
-    suggested_actions: list[dict[str, Any]],
-) -> tuple[str, list[str]]:
-    url = f"{settings['base_url']}/chat/completions"
+    base = settings["base_url"].rstrip("/")
+    url = f"{base}/chat/completions" if base.endswith("/v1") else f"{base}/v1/chat/completions"
     headers = {"Content-Type": "application/json"}
     if settings["api_key"]:
         headers["Authorization"] = f"Bearer {settings['api_key']}"
 
-    openai_tools = [
-        {"type": "function", "function": t}
-        for t in _tool_definitions()
-    ]
+    openai_tools = [{"type": "function", "function": t} for t in _tool_definitions()]
     messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
     for h in history[-10:]:
         messages.append({"role": "assistant" if h.get("role") == "assistant" else "user", "content": str(h.get("content", ""))})
     messages.append({"role": "user", "content": user_message})
 
     tools_used: list[str] = []
-    with httpx.Client(timeout=45.0) as client:
-        for _ in range(4):
-            payload: dict[str, Any] = {
-                "model": settings["model"],
-                "messages": messages,
-                "tools": openai_tools,
-                "tool_choice": "auto",
-                "temperature": 0.35,
-            }
-            resp = client.post(url, headers=headers, json=payload)
-            if resp.status_code >= 400:
-                # Algunos modelos Ollama ligeros no soportan tool_choice; reintento limpio sin tools si es 400
-                if settings["provider"] == "ollama" and resp.status_code == 400 and "tools" in payload:
+    try:
+        with httpx.Client(timeout=60.0) as client:
+            for _ in range(4):
+                payload: dict[str, Any] = {
+                    "model": settings["model"],
+                    "messages": messages,
+                    "tools": openai_tools,
+                    "tool_choice": "auto",
+                    "temperature": 0.3,
+                }
+                resp = client.post(url, headers=headers, json=payload)
+                if resp.status_code == 400 and "tools" in payload:
+                    # Fallback limpio para modelos locales que no soportan tool-calling nativo
                     resp = client.post(
                         url,
                         headers=headers,
-                        json={"model": settings["model"], "messages": messages, "temperature": 0.35},
+                        json={"model": settings["model"], "messages": messages, "temperature": 0.3},
                     )
                 if resp.status_code >= 400:
-                    raise RuntimeError(f"Error del proveedor {settings['provider']} ({resp.status_code}): {resp.text[:400]}")
+                    raise RuntimeError(f"El servidor LLM local respondió {resp.status_code}: {resp.text[:350]}")
 
-            data = resp.json()
-            msg = (data.get("choices") or [{}])[0].get("message") or {}
-            tool_calls = msg.get("tool_calls") or []
-            if not tool_calls:
-                return (msg.get("content") or "").strip() or "Sin respuesta del modelo.", tools_used
+                data = resp.json()
+                msg = (data.get("choices") or [{}])[0].get("message") or {}
+                tool_calls = msg.get("tool_calls") or []
+                if not tool_calls:
+                    return (msg.get("content") or "").strip() or "Sin respuesta del modelo local.", tools_used
 
-            messages.append(msg)
-            for tc in tool_calls:
-                fn = tc.get("function") or {}
-                fname = fn.get("name", "")
-                try:
-                    fargs = json.loads(fn.get("arguments") or "{}")
-                except json.JSONDecodeError:
-                    fargs = {}
-                tools_used.append(fname)
-                result = _execute_tool(fname, fargs, db, user, suggested_actions)
-                messages.append({
-                    "role": "tool",
-                    "tool_call_id": tc.get("id", fname),
-                    "content": json.dumps(result, ensure_ascii=False),
-                })
+                messages.append(msg)
+                for tc in tool_calls:
+                    fn = tc.get("function") or {}
+                    fname = fn.get("name", "")
+                    try:
+                        fargs = json.loads(fn.get("arguments") or "{}")
+                    except json.JSONDecodeError:
+                        fargs = {}
+                    tools_used.append(fname)
+                    result = _execute_tool(fname, fargs, db, user, suggested_actions)
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": tc.get("id", fname),
+                        "content": json.dumps(result, ensure_ascii=False),
+                    })
+    except httpx.ConnectError as exc:
+        raise RuntimeError(
+            f"No se pudo conectar al servidor LLM local en {settings['base_url']}. "
+            "Asegúrate de tener Ollama (ej. `ollama run qwen2.5:7b`) o LM Studio arrancado en tu PC o VM interna."
+        ) from exc
 
-    return "Completé las consultas al proyecto, pero alcancé el máximo de iteraciones. Pídeme el detalle concreto que necesitas.", tools_used
+    return "Completé las consultas locales al proyecto, pero alcancé el máximo de pasos. Pídeme un dato más concreto.", tools_used
 
 
 def run_ai_agent_turn(
@@ -490,22 +481,24 @@ def run_ai_agent_turn(
     settings = resolve_ai_settings(db)
     if not settings["configured"]:
         raise ValueError(
-            "El Agente IA real aún no tiene un proveedor conectado. "
-            "Configura tu clave de Google Gemini, OpenAI/Groq o tu servidor local Ollama en Configuración → Agente IA."
+            "Modo Privacidad Local Activo (Cero Nube): activa y conecta tu servidor local Ollama o LM Studio "
+            "en ⚙️ Configuración → Agente IA 100% Local. Ningún dato de STULZ se envía a servidores externos."
         )
+    if not is_local_private_url(settings["base_url"]):
+        raise ValueError("Bloqueado por privacidad: la URL configurada no es local ni de red interna LAN.")
 
     system_prompt = _build_system_prompt(user, active_view, active_project_id, db)
     suggested_actions: list[dict[str, Any]] = []
 
-    if settings["provider"] == "gemini":
-        reply, tools_used = _call_gemini(settings, system_prompt, history, message, db, user, suggested_actions)
-    else:
-        reply, tools_used = _call_openai_compatible(settings, system_prompt, history, message, db, user, suggested_actions)
+    reply, tools_used = _call_local_openai_compatible(
+        settings, system_prompt, history, message, db, user, suggested_actions
+    )
 
     return {
         "reply": reply,
         "provider": settings["provider"],
         "model": settings["model"],
+        "local_only": True,
         "tools_used": tools_used,
         "suggested_actions": suggested_actions,
     }

@@ -1242,25 +1242,42 @@ def test_production_hardening_auth_headers_and_posture(test_env, monkeypatch):
 
 
 def test_ai_agent_real_tool_calling_and_config_masking(test_env, monkeypatch):
-    """Verifica el Agente IA real: sin clave devuelve 503 honesto, enmascara API key por rol y ejecuta el bucle real de tool-calling sobre la BD."""
+    """Verifica el Agente IA 100% local: bloquea nube aunque exista GEMINI_API_KEY, rechaza URLs públicas (400) y ejecuta tool-calling real contra Ollama local."""
     import httpx
+    import json
 
     c = test_env["client"]
     dev_h = test_env["dev_hdr"]
     dept_h = test_env["dept_hdr"]
 
-    # 1. Sin proveedor configurado -> configured=False y /api/ai/chat devuelve 503 (no finge un bot)
-    for var in ("AI_PROVIDER", "GEMINI_API_KEY", "OPENAI_API_KEY", "AI_API_KEY", "OLLAMA_BASE_URL"):
-        monkeypatch.delenv(var, raising=False)
+    # 1. Incluso si existe GEMINI_API_KEY en el entorno, la nube queda IGNORADA y bloqueada
+    monkeypatch.setenv("GEMINI_API_KEY", "AIzaSyCloudShouldBeIgnored")
+    monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
+    monkeypatch.delenv("AI_LOCAL_BASE_URL", raising=False)
 
     r_st = c.get("/api/ai/status", headers=dept_h)
     assert r_st.status_code == 200
     assert r_st.json()["configured"] is False
+    assert r_st.json()["local_only"] is True
 
-    r_unconf = c.post("/api/ai/chat", headers=dept_h, json={"message": "¿Qué hago aquí?", "active_view": "dashboard"})
-    assert r_unconf.status_code == 503
+    assert c.post("/api/ai/chat", headers=dept_h, json={"message": "¿Qué hago aquí?", "active_view": "dashboard"}).status_code == 503
 
-    # 2. Guardar clave Gemini -> se enmascara para Dev y queda oculta para Departamento
+    # 2. Intentar configurar proveedor en nube o URL pública -> BLOQUEADO 400 por privacidad
+    r_cloud_block = c.put(
+        "/api/config",
+        headers=dev_h,
+        json={"updates": {"ai_agent_settings": {"enabled": True, "provider": "gemini", "model": "gemini-3.5-flash-lite", "base_url": "https://generativelanguage.googleapis.com/v1beta"}}},
+    )
+    assert r_cloud_block.status_code == 400
+
+    r_pub_url_block = c.put(
+        "/api/config",
+        headers=dev_h,
+        json={"updates": {"ai_agent_settings": {"enabled": True, "provider": "lan_llm", "model": "qwen2.5:7b", "base_url": "https://api.openai.com/v1"}}},
+    )
+    assert r_pub_url_block.status_code == 400
+
+    # 3. Configurar Ollama 100% local -> aceptado
     r_cfg = c.put(
         "/api/config",
         headers=dev_h,
@@ -1268,20 +1285,17 @@ def test_ai_agent_real_tool_calling_and_config_masking(test_env, monkeypatch):
             "updates": {
                 "ai_agent_settings": {
                     "enabled": True,
-                    "provider": "gemini",
-                    "model": "gemini-2.5-flash",
-                    "api_key": "AIzaSyTestSecretKey9876",
-                    "base_url": "",
+                    "provider": "ollama",
+                    "model": "qwen2.5:7b",
+                    "base_url": "http://127.0.0.1:11434/v1",
                 }
             }
         },
     )
     assert r_cfg.status_code == 200
-    assert c.get("/api/config", headers=dev_h).json()["ai_agent_settings"]["value"]["api_key"] == "••••9876"
-    assert c.get("/api/config", headers=dept_h).json()["ai_agent_settings"]["value"]["api_key"] == ""
     assert c.get("/api/ai/status", headers=dept_h).json()["configured"] is True
 
-    # 3. Simular 2 turnos de Gemini REST API (1º devuelve functionCall, 2º devuelve respuesta final)
+    # 4. Simular 2 turnos reales contra Ollama local (/v1/chat/completions con tool_calls)
     call_count = {"n": 0}
 
     class FakeResp:
@@ -1296,27 +1310,29 @@ def test_ai_agent_real_tool_calling_and_config_masking(test_env, monkeypatch):
     orig_post = httpx.Client.post
 
     def fake_post(self, url, **kwargs):
-        if "generativelanguage.googleapis.com" not in str(url):
+        if "127.0.0.1:11434" not in str(url):
             return orig_post(self, url, **kwargs)
         call_count["n"] += 1
         if call_count["n"] == 1:
             return FakeResp({
-                "candidates": [{
-                    "content": {
-                        "parts": [
-                            {"functionCall": {"name": "get_project_diagnostics", "args": {"project_id": 1}}},
-                            {"functionCall": {"name": "suggest_navigation", "args": {"view": "uat", "label": "Ir a Pruebas UAT →", "project_id": 1}}},
-                        ]
+                "choices": [{
+                    "message": {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [
+                            {"id": "call_1", "type": "function", "function": {"name": "get_project_diagnostics", "arguments": json.dumps({"project_id": 1})}},
+                            {"id": "call_2", "type": "function", "function": {"name": "suggest_navigation", "arguments": json.dumps({"view": "uat", "label": "Ir a Pruebas UAT →", "project_id": 1})}},
+                        ],
                     }
                 }]
             })
-        # Verificar que en la segunda llamada se envió el resultado real de la BD en functionResponse
-        sent_contents = kwargs["json"]["contents"]
-        assert any("functionResponse" in p for p in sent_contents[-1]["parts"])
+        sent_msgs = kwargs["json"]["messages"]
+        assert any(m.get("role") == "tool" for m in sent_msgs)
         return FakeResp({
-            "candidates": [{
-                "content": {
-                    "parts": [{"text": "El proyecto PRJ-2026-0001 está en ejecución. Te dejo un botón para revisar las pruebas UAT."}]
+            "choices": [{
+                "message": {
+                    "role": "assistant",
+                    "content": "El proyecto PRJ-2026-0001 está en ejecución. Todo analizado en local.",
                 }
             }]
         })
@@ -1330,9 +1346,9 @@ def test_ai_agent_real_tool_calling_and_config_masking(test_env, monkeypatch):
     )
     assert r_chat.status_code == 200
     body = r_chat.json()
-    assert body["provider"] == "gemini"
+    assert body["provider"] == "ollama"
+    assert body["local_only"] is True
     assert "get_project_diagnostics" in body["tools_used"]
-    assert "suggest_navigation" in body["tools_used"]
     assert body["suggested_actions"][0]["view"] == "uat"
     assert "PRJ-2026-0001" in body["reply"]
 

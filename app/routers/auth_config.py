@@ -105,6 +105,7 @@ def get_security_posture(user: User = Depends(get_current_user), db: Session = D
         "jira_webhook_secret_configured": bool(integ.get("jira_webhook_secret")),
         "trello_hmac_secret_configured": bool(integ.get("trello_api_secret")),
         "cicd_ingest_token_configured": bool(integ.get("cicd_ingest_token")),
+        "ai_local_only_enforced": True,
         "db_url_type": "postgresql" if os.getenv("DATABASE_URL", "sqlite").startswith("postgres") else "sqlite",
     }
 
@@ -450,10 +451,14 @@ def update_system_config(
     require_roles(user, ["PMO_EXECUTIVE", "INTERNAL_DEVELOPER"], "modificar umbrales y configuración del sistema")
     for key, val in payload.updates.items():
         if key == "ai_agent_settings" and isinstance(val, dict):
+            from app.ai_agent import validate_local_ai_config
+            try:
+                validate_local_ai_config(val)
+            except ValueError as exc:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
             existing = get_config_value(db, "ai_agent_settings", {}) or {}
             merged = dict(val)
             incoming_key = str(merged.get("api_key") or "").strip()
-            # Preservar clave existente si el campo viene vacío o enmascarado (••••xxxx)
             if not incoming_key or incoming_key.startswith("••••"):
                 merged["api_key"] = existing.get("api_key", "")
             merged.pop("has_api_key", None)

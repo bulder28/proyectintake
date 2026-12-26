@@ -1,4 +1,4 @@
-"""Endpoints REST del Agente IA real (estado, conversación con tool-calling y prueba de conexión)."""
+"""Endpoints REST del Agente IA 100% Local / On-Premise (Ollama, LM Studio, LAN vLLM — Cero Nube)."""
 
 from __future__ import annotations
 
@@ -8,12 +8,12 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.ai_agent import resolve_ai_settings, run_ai_agent_turn
+from app.ai_agent import list_installed_local_models, resolve_ai_settings, run_ai_agent_turn
 from app.auth import get_current_user, log_audit, require_roles
 from app.database import get_db
 from app.models import User
 
-router = APIRouter(prefix="/api/ai", tags=["Agente IA Real"])
+router = APIRouter(prefix="/api/ai", tags=["Agente IA 100% Local (Privacidad On-Premise)"])
 
 
 class ChatHistoryMessage(BaseModel):
@@ -30,16 +30,33 @@ class AiChatRequest(BaseModel):
 
 @router.get("/status")
 def get_ai_status(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """Indica si el Agente IA real está conectado (sin exponer nunca la clave API)."""
+    """Indica el estado del Agente IA 100% local (nunca permite proveedores en la nube)."""
     cfg = resolve_ai_settings(db)
     return {
         "enabled": cfg["enabled"],
         "configured": cfg["configured"],
+        "local_only": True,
         "provider": cfg["provider"],
         "model": cfg["model"],
         "base_url": cfg["base_url"],
-        "has_api_key": bool(cfg["api_key"]),
     }
+
+
+@router.get("/local-models")
+def detect_local_models(
+    base_url: str | None = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Detecta los modelos instalados en Ollama / LM Studio en local o red interna LAN."""
+    require_roles(user, ["PMO_EXECUTIVE", "INTERNAL_DEVELOPER"], "detectar modelos LLM locales")
+    cfg = resolve_ai_settings(db)
+    target = (base_url or cfg["base_url"]).strip()
+    try:
+        res = list_installed_local_models(target)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return {"base_url": target, **res}
 
 
 @router.post("/chat")
@@ -48,7 +65,7 @@ def ai_chat(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Ejecuta un turno real del Agente IA con contexto en vivo de la pantalla, rol y herramientas BD."""
+    """Ejecuta un turno real del Agente IA exclusivamente contra un modelo local/LAN."""
     try:
         result = run_ai_agent_turn(
             db=db,
@@ -73,10 +90,10 @@ def ai_chat(
         db,
         entity_type="AI_AGENT",
         entity_id=payload.active_project_id or 0,
-        action="AI_AGENT_CONSULTED",
+        action="AI_LOCAL_CONSULTED",
         actor_id=user.id,
         project_id=payload.active_project_id,
-        metadata={"provider": result["provider"], "model": result["model"], "tools_used": result["tools_used"]},
+        metadata={"provider": result["provider"], "model": result["model"], "local_only": True, "tools_used": result["tools_used"]},
     )
     db.commit()
     return result
@@ -87,17 +104,17 @@ def test_ai_connection(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Comprueba conectividad real con el proveedor configurado (Gemini, OpenAI o Ollama local)."""
-    require_roles(user, ["PMO_EXECUTIVE", "INTERNAL_DEVELOPER"], "probar la conexión del Agente IA")
+    """Prueba la conectividad con el servidor LLM local (Ollama / LM Studio / LAN)."""
+    require_roles(user, ["PMO_EXECUTIVE", "INTERNAL_DEVELOPER"], "probar la conexión del Agente IA local")
     try:
         res = run_ai_agent_turn(
             db=db,
             user=user,
-            message="Responde en una sola frase confirmando que estás operativo como Copiloto de ProyectIntake.",
+            message="Responde en una sola frase confirmando que estás operativo 100% en local dentro de STULZ ProyectIntake.",
             history=[],
             active_view="settings",
             active_project_id=None,
         )
-        return {"ok": True, "provider": res["provider"], "model": res["model"], "sample_reply": res["reply"]}
+        return {"ok": True, "local_only": True, "provider": res["provider"], "model": res["model"], "sample_reply": res["reply"]}
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
