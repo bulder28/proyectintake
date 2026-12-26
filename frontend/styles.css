@@ -2389,3 +2389,19 @@ textarea { min-height: 70px; resize: vertical; }
   background: #F59E0B;
   box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25);
 }
+
+
+/* ==================== ESTÉTICA INDUSTRIAL STULZ: CERO BORDES REDONDEADOS (0px) ==================== */
+:root {
+  --radius: 0px !important;
+}
+*,
+*::before,
+*::after {
+  border-radius: 0 !important;
+}
+/* Mantener únicamente los pequeños puntos LED indicadores de estado como micro-diodos */
+.stulz-dot,
+.gate-led {
+  border-radius: 50% !important;
+}
