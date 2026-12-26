@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.auth import get_current_user, log_audit, require_roles
+from app.auth import get_current_user, log_audit, require_roles, verify_project_path_access
 from app.database import get_db
 from app.integrations import dispatch_event, get_config_value
 from app.models import (
@@ -30,7 +30,11 @@ from app.rules import analyze_rtm_impact, check_and_emit_project_alerts
 
 DEFAULT_WIP_LIMITS = {"READY": 6, "IN_PROGRESS": 2, "CODE_REVIEW": 2, "QA_INTERNAL": 3}
 
-router = APIRouter(prefix="/api/projects/{project_id}/execution", tags=["Módulo 4: Ejecución y Control de Cambios"])
+router = APIRouter(
+    prefix="/api/projects/{project_id}/execution",
+    tags=["Módulo 4: Ejecución y Control de Cambios"],
+    dependencies=[Depends(verify_project_path_access)],
+)
 
 VALID_KANBAN = {"BACKLOG", "READY", "IN_PROGRESS", "CODE_REVIEW", "QA_INTERNAL", "DONE", "BLOCKED"}
 VALID_SCRUM_EVENTS = {"SPRINT_PLANNING", "DAILY_LOG", "INCREMENT_DEV", "SPRINT_REVIEW", "RETROSPECTIVE"}

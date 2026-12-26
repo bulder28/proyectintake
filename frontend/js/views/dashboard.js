@@ -14,15 +14,35 @@ function renderSparkline(points, strokeColor = '#0052cc') {
 }
 
 export async function renderDashboard(root, actionsEl) {
-  const [data, intakes] = await Promise.all([apiFetch('/api/dashboard'), apiFetch('/api/intakes')]);
-  const k = data.kpis;
   const role = state.currentUser?.role || 'INTERNAL_DEVELOPER';
+  const canFilterDept = ['PMO_EXECUTIVE', 'INTERNAL_DEVELOPER'].includes(role);
+  const deptParam = canFilterDept && state.dashboardDeptFilter ? `?department_id=${state.dashboardDeptFilter}` : '';
+  const [data, intakes] = await Promise.all([
+    apiFetch(`/api/dashboard${deptParam}`),
+    apiFetch(`/api/intakes${deptParam}`),
+  ]);
+  const k = data.kpis;
+  const scope = data.workspace_scope || { mode: 'GLOBAL', department_name: 'Cartera Corporativa' };
 
   if (actionsEl) {
     actionsEl.innerHTML = `
+      ${
+        canFilterDept
+          ? `<select id="dash-dept-filter" class="top-role-select" aria-label="Filtrar por espacio de departamento" style="min-width:190px;">
+               <option value="">🏢 Todos los espacios</option>
+               ${state.departments
+                 .map((d) => `<option value="${d.id}" ${Number(state.dashboardDeptFilter) === d.id ? 'selected' : ''}>${escapeHtml(d.name)}</option>`)
+                 .join('')}
+             </select>`
+          : `<span class="badge badge-blue">🔒 Espacio: ${escapeHtml(scope.department_name)}</span>`
+      }
       <button class="btn btn-outline btn-sm" id="dash-go-cap">🗓️ Capacidad</button>
       <button class="btn btn-primary btn-sm" id="dash-go-intake">+ Nueva Solicitud (M1)</button>
     `;
+    actionsEl.querySelector('#dash-dept-filter')?.addEventListener('change', (e) => {
+      state.dashboardDeptFilter = e.target.value ? Number(e.target.value) : null;
+      renderDashboard(root, actionsEl);
+    });
     actionsEl.querySelector('#dash-go-cap').addEventListener('click', () => navigate('capacity'));
     actionsEl.querySelector('#dash-go-intake').addEventListener('click', () => navigate('intake'));
   }

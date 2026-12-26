@@ -25,7 +25,10 @@ export async function renderIntakeView(root) {
             <div class="form-group">
               <label>Departamento solicitante *</label>
               <select name="department_id" required>
-                ${state.departments
+                ${(state.currentUser?.role === 'DEPARTMENT_REQUESTER' && state.currentUser?.department_id
+                  ? state.departments.filter((d) => d.id === state.currentUser.department_id)
+                  : state.departments
+                )
                   .map(
                     (d) =>
                       `<option value="${d.id}" ${d.id === state.currentUser?.department_id ? 'selected' : ''}>${escapeHtml(d.name)}</option>`

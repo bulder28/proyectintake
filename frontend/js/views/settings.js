@@ -3,12 +3,13 @@ import { escapeHtml, showToast, state } from '../app.js';
 
 export async function renderSettingsView(root) {
   const canEdit = ['PMO_EXECUTIVE', 'INTERNAL_DEVELOPER'].includes(state.currentUser?.role);
-  const [cfg, outbox, audit, posture, aiStatus] = await Promise.all([
+  const [cfg, outbox, audit, posture, aiStatus, userList] = await Promise.all([
     apiFetch('/api/config'),
     apiFetch('/api/integrations/outbox'),
     apiFetch('/api/audit-logs'),
     canEdit ? apiFetch('/api/security/posture').catch(() => null) : Promise.resolve(null),
     apiFetch('/api/ai/status').catch(() => ({ configured: false, provider: 'gemini', model: 'gemini-2.5-flash' })),
+    canEdit ? apiFetch('/api/users').catch(() => []) : Promise.resolve([]),
   ]);
   const aiCfg = cfg.ai_agent_settings?.value || {};
   const integ = cfg.integrations_settings?.value || {};
@@ -66,6 +67,74 @@ export async function renderSettingsView(root) {
         </div>
       </form>
     </div>
+
+    <!-- Gestión Multi-Espacio: Departamentos y Usuarios -->
+    ${
+      canEdit
+        ? `<div class="card mb-16">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">👥 Espacios de Trabajo, Departamentos y Usuarios (${userList.length})</h2>
+                <p class="card-sub">Cada usuario de departamento solo ve y gestiona los proyectos, cronogramas y tareas de su propio espacio</p>
+              </div>
+            </div>
+            <div class="grid grid-2 mb-12">
+              <form id="dept-create-form" style="padding:10px;border:1px solid var(--border);border-radius:6px;background:var(--bg-subtle);">
+                <strong style="font-size:12.5px;display:block;margin-bottom:8px;">+ Nuevo Departamento / Espacio aislado</strong>
+                <div class="form-grid">
+                  <div class="form-group"><label>Código *</label><input type="text" name="code" required placeholder="Ej. PROD" maxlength="20" /></div>
+                  <div class="form-group"><label>Centro de coste</label><input type="text" name="cost_center" placeholder="CC-600" /></div>
+                  <div class="form-group full"><label>Nombre del Departamento *</label><input type="text" name="name" required placeholder="Ej. Producción y Calidad" /></div>
+                </div>
+                <button type="submit" class="btn btn-outline btn-sm">Crear Espacio</button>
+              </form>
+
+              <form id="user-create-form" style="padding:10px;border:1px solid var(--border);border-radius:6px;background:var(--bg-subtle);">
+                <strong style="font-size:12.5px;display:block;margin-bottom:8px;">+ Nuevo Usuario Corporativo</strong>
+                <div class="form-grid">
+                  <div class="form-group"><label>Nombre completo *</label><input type="text" name="full_name" required placeholder="Ej. Pedro Gil (Jefe Planta)" /></div>
+                  <div class="form-group"><label>Correo *</label><input type="email" name="email" required placeholder="pedro.planta@empresa.local" /></div>
+                  <div class="form-group"><label>Contraseña inicial *</label><input type="password" name="password" required minlength="6" placeholder="mín. 6 caracteres" /></div>
+                  <div class="form-group">
+                    <label>Rol RBAC *</label>
+                    <select name="role">
+                      <option value="DEPARTMENT_REQUESTER">Departamento (Espacio aislado)</option>
+                      <option value="INTERNAL_DEVELOPER">Desarrollador Interno</option>
+                      <option value="PMO_EXECUTIVE">PMO / Dirección (Global)</option>
+                    </select>
+                  </div>
+                  <div class="form-group full">
+                    <label>Espacio / Departamento asignado *</label>
+                    <select name="department_id">
+                      ${state.departments.map((d) => `<option value="${d.id}">${escapeHtml(d.code)} — ${escapeHtml(d.name)}</option>`).join('')}
+                    </select>
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">Crear Usuario</button>
+              </form>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Usuario</th><th>Correo</th><th>Rol</th><th>Espacio / Departamento</th><th>Estado</th></tr></thead>
+                <tbody>
+                  ${userList
+                    .map(
+                      (u) => `
+                    <tr>
+                      <td><strong>${escapeHtml(u.full_name)}</strong></td>
+                      <td class="mono">${escapeHtml(u.email)}</td>
+                      <td><span class="badge badge-blue">${escapeHtml(u.role)}</span></td>
+                      <td>${escapeHtml(u.department_name || 'Global')}</td>
+                      <td><span class="badge ${u.is_active ? 'badge-green' : 'badge-red'}">${u.is_active ? 'Activo' : 'Inactivo'}</span></td>
+                    </tr>`
+                    )
+                    .join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>`
+        : ''
+    }
 
     <!-- Postura de Seguridad On-Premise & Rotación de Contraseña -->
     <div class="grid grid-2 mb-16">
@@ -306,6 +375,47 @@ export async function renderSettingsView(root) {
       </div>
     </div>
   `;
+
+  root.querySelector('#dept-create-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      await apiFetch('/api/departments', {
+        method: 'POST',
+        body: {
+          code: String(fd.get('code') || '').trim(),
+          name: String(fd.get('name') || '').trim(),
+          cost_center: String(fd.get('cost_center') || '').trim(),
+        },
+      });
+      state.departments = await apiFetch('/api/departments');
+      showToast('Nuevo departamento / espacio creado', 'success');
+      renderSettingsView(root);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  root.querySelector('#user-create-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      await apiFetch('/api/users', {
+        method: 'POST',
+        body: {
+          full_name: String(fd.get('full_name') || '').trim(),
+          email: String(fd.get('email') || '').trim(),
+          password: String(fd.get('password') || ''),
+          role: String(fd.get('role') || 'DEPARTMENT_REQUESTER'),
+          department_id: Number(fd.get('department_id')) || null,
+        },
+      });
+      showToast('Usuario corporativo creado y asignado a su espacio', 'success');
+      renderSettingsView(root);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
 
   root.querySelector('#ai-provider-select')?.addEventListener('change', (e) => {
     const p = e.target.value;

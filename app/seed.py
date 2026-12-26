@@ -478,3 +478,191 @@ def seed_initial_data(db: Session) -> None:
     )
 
     db.commit()
+
+
+def ensure_multi_department_workspaces(db: Session) -> None:
+    """Crea de forma idempotente espacios aislados de ejemplo para Mantenimiento e Ingeniería.
+
+    Permite probar inmediatamente que el Jefe de Mantenimiento solo ve sus cronogramas y tareas,
+    y el Jefe de Proyectos de Ingeniería solo ve los suyos, sin alterar los IDs base del seed.
+    """
+    today = date.today()
+    pwd = hash_password("demo123")
+
+    # 1. Departamento y Jefe de Mantenimiento Industrial
+    d_mant = db.scalar(select(Department).where(Department.code == "MANT"))
+    if not d_mant:
+        d_mant = Department(code="MANT", name="Mantenimiento Industrial", cost_center="CC-400")
+        db.add(d_mant)
+        db.flush()
+
+    u_mant = db.scalar(select(User).where(User.email == "mantenimiento@empresa.local"))
+    if not u_mant:
+        u_mant = User(
+            email="mantenimiento@empresa.local",
+            full_name="Javier Ruiz (Jefe de Mantenimiento)",
+            password_hash=pwd,
+            role="DEPARTMENT_REQUESTER",
+            department_id=d_mant.id,
+            hourly_internal_rate=52.0,
+            weekly_capacity_hours=20.0,
+        )
+        db.add(u_mant)
+        db.flush()
+
+    if not db.scalar(select(Project).where(Project.project_code == "PRJ-2026-MANT")):
+        intake_m = ProjectIntake(
+            department_id=d_mant.id,
+            initiator_id=u_mant.id,
+            title="Planificador Preventivo GMAO y Órdenes de Parada",
+            problem_description="Las paradas preventivas de calderas, compresores y líneas críticas se llevan en hojas sueltas sin alertas de repuestos ni historial técnico.",
+            business_case_time_saved="Reduce 14 horas/semana de planificación de órdenes de trabajo.",
+            business_case_value_added="Trazabilidad completa de intervenciones preventivas y correctivas por máquina.",
+            business_case_risk_mitigation="Disminuye en 40% las paradas no programadas de planta.",
+            expected_end_users_json=json.dumps(["Javier Ruiz (Jefe Mantenimiento)", "Técnicos Turno Mañana/Tarde"]),
+            is_urgent=False,
+            preliminary_research_completed=True,
+            estimated_hours=36.0,
+            affected_departments_count=1,
+            cross_department_impact=False,
+            requires_external_budget=False,
+            flow_track="FAST_TRACK",
+            status="APPROVED_IN_PORTFOLIO",
+            technical_feasibility_ok=True,
+            capacity_validated=True,
+        )
+        db.add(intake_m)
+        db.flush()
+        proj_m = Project(
+            project_code="PRJ-2026-MANT",
+            intake_id=intake_m.id,
+            title=intake_m.title,
+            department_id=d_mant.id,
+            business_owner_id=u_mant.id,
+            assigned_developer_id=None,
+            flow_track="FAST_TRACK",
+            portfolio_priority_rank=2,
+            lifecycle_phase="M4_EXECUTION",
+            delivery_methodology="WATERFALL",
+            sprint_length_weeks=2,
+            feature_freeze_date=today + timedelta(days=18),
+            target_go_live_date=today + timedelta(days=26),
+            scope_baseline_locked=True,
+            plan_baseline_locked=True,
+            baseline_hours=36.0,
+            baseline_cost=2160.0,
+        )
+        db.add(proj_m)
+        db.flush()
+        db.add(
+            ProjectCharter(
+                project_id=proj_m.id,
+                objectives="Digitalizar el calendario preventivo GMAO y las órdenes de mantenimiento de planta.",
+                preliminary_scope="Inventario de activos, calendario preventivo, partes de intervención y alertas de repuestos.",
+                explicit_exclusions="Integración SCADA en tiempo real (prevista para Fase 2).",
+                purpose="Evitar averías críticas mediante mantenimiento preventivo trazable.",
+                stakeholders_json=json.dumps(["Javier Ruiz (Mantenimiento)", "Jefe de Planta"]),
+                department_confirmed_by=u_mant.id,
+                department_confirmed_at=datetime.now(timezone.utc) - timedelta(days=4),
+                confirmation_hash=hashlib.sha256(b"PRJ-2026-MANT:charter").hexdigest(),
+            )
+        )
+        ms_m1 = Milestone(project_id=proj_m.id, name="Hito 1 · Inventario de Máquinas y Gamas", sdlc_phase="DESIGN", due_date=today + timedelta(days=4), is_phase_gate=True, gate_status="PASSED")
+        ms_m2 = Milestone(project_id=proj_m.id, name="Hito 2 · Órdenes Preventivas y Alertas", sdlc_phase="CODING", due_date=today + timedelta(days=15), is_phase_gate=True, gate_status="PENDING")
+        db.add_all([ms_m1, ms_m2])
+        db.flush()
+        db.add_all([
+            WbsTask(project_id=proj_m.id, milestone_id=ms_m1.id, title="Catálogo de activos críticos y criticidad", description="Alta de calderas, compresores y bombas con fichas técnicas.", sdlc_phase="DESIGN", assignee_id=u_mant.id, start_date=today - timedelta(days=3), end_date=today + timedelta(days=2), estimated_hours=10.0, actual_hours=8.0, kanban_status="DONE"),
+            WbsTask(project_id=proj_m.id, milestone_id=ms_m2.id, title="Calendario de gamas preventivas mensuales", description="Generación automática de órdenes semanales por equipo.", sdlc_phase="CODING", assignee_id=u_mant.id, start_date=today + timedelta(days=1), end_date=today + timedelta(days=9), estimated_hours=14.0, actual_hours=5.0, kanban_status="IN_PROGRESS"),
+            WbsTask(project_id=proj_m.id, milestone_id=ms_m2.id, title="Control de stock mínimo de repuestos críticos", description="Aviso automático cuando falten rodamientos o juntas.", sdlc_phase="TESTING", assignee_id=u_mant.id, start_date=today + timedelta(days=10), end_date=today + timedelta(days=16), estimated_hours=12.0, actual_hours=0.0, kanban_status="READY"),
+        ])
+
+    # 2. Departamento y Jefe de Proyectos de Ingeniería
+    d_ing = db.scalar(select(Department).where(Department.code == "ING"))
+    if not d_ing:
+        d_ing = Department(code="ING", name="Proyectos de Ingeniería", cost_center="CC-500")
+        db.add(d_ing)
+        db.flush()
+
+    u_ing = db.scalar(select(User).where(User.email == "ingenieria@empresa.local"))
+    if not u_ing:
+        u_ing = User(
+            email="ingenieria@empresa.local",
+            full_name="Sofía Herrera (Jefe de Proyectos de Ingeniería)",
+            password_hash=pwd,
+            role="DEPARTMENT_REQUESTER",
+            department_id=d_ing.id,
+            hourly_internal_rate=58.0,
+            weekly_capacity_hours=20.0,
+        )
+        db.add(u_ing)
+        db.flush()
+
+    if not db.scalar(select(Project).where(Project.project_code == "PRJ-2026-ING")):
+        intake_i = ProjectIntake(
+            department_id=d_ing.id,
+            initiator_id=u_ing.id,
+            title="Control de Revisiones de Planos CAD y Certificaciones de Obra",
+            problem_description="Los planos estructurales y certificaciones de contratistas circulan por carpetas compartidas sin control de versión vigente ni aprobación trazable.",
+            business_case_time_saved="Ahorra 12 horas/semana en control documental de proyectos de ingeniería.",
+            business_case_value_added="Garantiza que taller y obra trabajen siempre con la revisión aprobada vigente.",
+            business_case_risk_mitigation="Elimina sobrecostes por fabricación sobre planos obsoletos.",
+            expected_end_users_json=json.dumps(["Sofía Herrera (Ingeniería)", "Proyectistas CAD", "Directores de Obra"]),
+            is_urgent=False,
+            preliminary_research_completed=True,
+            estimated_hours=44.0,
+            affected_departments_count=1,
+            cross_department_impact=False,
+            requires_external_budget=False,
+            flow_track="FULL_FLOW",
+            status="APPROVED_IN_PORTFOLIO",
+            technical_feasibility_ok=True,
+            capacity_validated=True,
+        )
+        db.add(intake_i)
+        db.flush()
+        proj_i = Project(
+            project_code="PRJ-2026-ING",
+            intake_id=intake_i.id,
+            title=intake_i.title,
+            department_id=d_ing.id,
+            business_owner_id=u_ing.id,
+            assigned_developer_id=None,
+            flow_track="FULL_FLOW",
+            portfolio_priority_rank=3,
+            lifecycle_phase="M4_EXECUTION",
+            delivery_methodology="SCRUM",
+            sprint_length_weeks=2,
+            feature_freeze_date=today + timedelta(days=22),
+            target_go_live_date=today + timedelta(days=32),
+            scope_baseline_locked=True,
+            plan_baseline_locked=True,
+            baseline_hours=44.0,
+            baseline_cost=2860.0,
+        )
+        db.add(proj_i)
+        db.flush()
+        db.add(
+            ProjectCharter(
+                project_id=proj_i.id,
+                objectives="Centralizar el versionado de planos CAD, aprobaciones técnicas y certificaciones mensuales de ingeniería.",
+                preliminary_scope="Repositorio versionado Rev.A/B/C, flujo de firma técnica y control de hitos de obra.",
+                explicit_exclusions="Renderizado 3D nativo dentro del navegador (solo visor PDF/DXF).",
+                purpose="Asegurar trazabilidad técnica y control presupuestario en proyectos de ingeniería.",
+                stakeholders_json=json.dumps(["Sofía Herrera (Proyectos de Ingeniería)", "Oficina Técnica"]),
+                department_confirmed_by=u_ing.id,
+                department_confirmed_at=datetime.now(timezone.utc) - timedelta(days=3),
+                confirmation_hash=hashlib.sha256(b"PRJ-2026-ING:charter").hexdigest(),
+            )
+        )
+        ms_i1 = Milestone(project_id=proj_i.id, name="Hito 1 · Control de Versiones CAD (Rev.A/B/C)", sdlc_phase="DESIGN", due_date=today + timedelta(days=6), is_phase_gate=True, gate_status="PASSED")
+        ms_i2 = Milestone(project_id=proj_i.id, name="Hito 2 · Certificaciones y Desviaciones de Obra", sdlc_phase="CODING", due_date=today + timedelta(days=20), is_phase_gate=True, gate_status="PENDING")
+        db.add_all([ms_i1, ms_i2])
+        db.flush()
+        db.add_all([
+            WbsTask(project_id=proj_i.id, milestone_id=ms_i1.id, title="Flujo de aprobación de planos Rev.A → Vigente", description="Bloqueo automático de planos obsoletos con marca de agua.", sdlc_phase="DESIGN", assignee_id=u_ing.id, start_date=today - timedelta(days=2), end_date=today + timedelta(days=5), estimated_hours=14.0, actual_hours=9.0, kanban_status="DONE"),
+            WbsTask(project_id=proj_i.id, milestone_id=ms_i2.id, title="Módulo de certificaciones mensuales de contratistas", description="Comparativa de avance físico vs presupuesto de ingeniería.", sdlc_phase="CODING", assignee_id=u_ing.id, start_date=today + timedelta(days=2), end_date=today + timedelta(days=12), estimated_hours=16.0, actual_hours=6.0, kanban_status="IN_PROGRESS"),
+            WbsTask(project_id=proj_i.id, milestone_id=ms_i2.id, title="Panel de entregas y memorias técnicas por expediente", description="Checklist de documentación final As-Built.", sdlc_phase="TESTING", assignee_id=u_ing.id, start_date=today + timedelta(days=13), end_date=today + timedelta(days=21), estimated_hours=14.0, actual_hours=0.0, kanban_status="READY"),
+        ])
+
+    db.commit()

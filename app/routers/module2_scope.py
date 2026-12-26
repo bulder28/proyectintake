@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.auth import get_current_user, log_audit, require_roles
+from app.auth import get_current_user, log_audit, require_roles, verify_project_path_access
 from app.database import get_db
 from app.integrations import dispatch_event
 from app.models import (
@@ -33,7 +33,11 @@ from app.rules import (
     evaluate_project_next_gate,
 )
 
-router = APIRouter(prefix="/api/projects/{project_id}", tags=["Módulo 2: Alcance, Requisitos y RTM"])
+router = APIRouter(
+    prefix="/api/projects/{project_id}",
+    tags=["Módulo 2: Alcance, Requisitos y RTM"],
+    dependencies=[Depends(verify_project_path_access)],
+)
 
 
 class CharterUpdate(BaseModel):

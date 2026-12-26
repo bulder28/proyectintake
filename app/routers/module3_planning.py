@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.auth import get_current_user, log_audit, require_roles
+from app.auth import get_current_user, log_audit, require_roles, verify_project_path_access
 from app.database import get_db
 from app.models import (
     AsyncUpdate,
@@ -34,7 +34,11 @@ from app.rules import (
     compute_developer_weekly_load,
 )
 
-router = APIRouter(prefix="/api/projects/{project_id}/planning", tags=["Módulo 3: Planificación"])
+router = APIRouter(
+    prefix="/api/projects/{project_id}/planning",
+    tags=["Módulo 3: Planificación"],
+    dependencies=[Depends(verify_project_path_access)],
+)
 
 
 class MethodologyConfig(BaseModel):

@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.auth import get_current_user, log_audit, require_roles
+from app.auth import assert_intake_access, can_access_intake, get_current_user, log_audit, require_roles
 from app.database import get_db
 from app.integrations import dispatch_event
 from app.models import (
@@ -220,13 +220,16 @@ def _promote_intake_to_project(
 @router.get("")
 def list_intakes(
     status_filter: str | None = None,
+    department_id: int | None = None,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     stmt = select(ProjectIntake).order_by(ProjectIntake.created_at.desc())
     if status_filter:
         stmt = stmt.where(ProjectIntake.status == status_filter)
-    rows = db.scalars(stmt).all()
+    rows = [r for r in db.scalars(stmt).all() if can_access_intake(user, r)]
+    if department_id is not None:
+        rows = [r for r in rows if r.department_id == department_id]
     return [_serialize_intake(db, r) for r in rows]
 
 
@@ -237,6 +240,14 @@ def create_intake(
     db: Session = Depends(get_db),
 ):
     require_roles(user, ["DEPARTMENT_REQUESTER", "PMO_EXECUTIVE"], "crear una solicitud de proyecto")
+    effective_department_id = payload.department_id
+    if user.role == "DEPARTMENT_REQUESTER" and user.department_id is not None:
+        if payload.department_id != user.department_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Solo puede crear solicitudes para su propio departamento asignado.",
+            )
+        effective_department_id = user.department_id
     if payload.is_urgent and not payload.required_deadline:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -244,7 +255,7 @@ def create_intake(
         )
 
     intake = ProjectIntake(
-        department_id=payload.department_id,
+        department_id=effective_department_id,
         initiator_id=user.id,
         title=payload.title.strip(),
         problem_description=payload.problem_description.strip(),
@@ -280,6 +291,7 @@ def get_intake(intake_id: int, user: User = Depends(get_current_user), db: Sessi
     intake = db.get(ProjectIntake, intake_id)
     if not intake:
         raise HTTPException(status_code=404, detail="Solicitud no encontrada")
+    assert_intake_access(user, intake)
     return _serialize_intake(db, intake)
 
 
@@ -294,6 +306,7 @@ def update_intake(
     intake = db.get(ProjectIntake, intake_id)
     if not intake:
         raise HTTPException(status_code=404, detail="Solicitud no encontrada")
+    assert_intake_access(user, intake)
     if intake.status not in ("DRAFT_PRELIMINARY", "RETURNED_FOR_CORRECTION"):
         raise HTTPException(
             status_code=400,
@@ -329,6 +342,7 @@ def add_preliminary_comment(
     intake = db.get(ProjectIntake, intake_id)
     if not intake:
         raise HTTPException(status_code=404, detail="Solicitud no encontrada")
+    assert_intake_access(user, intake)
     if intake.status not in ("DRAFT_PRELIMINARY", "RETURNED_FOR_CORRECTION"):
         raise HTTPException(status_code=400, detail="La investigación preliminar solo se edita antes de enviar a revisión.")
 
@@ -351,6 +365,7 @@ def submit_intake(intake_id: int, user: User = Depends(get_current_user), db: Se
     intake = db.get(ProjectIntake, intake_id)
     if not intake:
         raise HTTPException(status_code=404, detail="Solicitud no encontrada")
+    assert_intake_access(user, intake)
     if intake.status not in ("DRAFT_PRELIMINARY", "RETURNED_FOR_CORRECTION"):
         raise HTTPException(status_code=400, detail=f"Transición inválida desde {intake.status}.")
 

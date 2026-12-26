@@ -11,7 +11,7 @@ from sqlalchemy.pool import StaticPool
 from app.database import Base, get_db
 from app.main import app
 from app.models import User
-from app.seed import seed_initial_data
+from app.seed import ensure_multi_department_workspaces, seed_initial_data
 
 
 @pytest.fixture()
@@ -34,7 +34,12 @@ def test_env():
 
     db = TestingSessionLocal()
     seed_initial_data(db)
-    users = {u.role: u.id for u in db.query(User).all()}
+    ensure_multi_department_workspaces(db)
+    all_users = db.query(User).order_by(User.id).all()
+    users = {}
+    for u in all_users:
+        users.setdefault(u.role, u.id)
+    by_email = {u.email: u.id for u in all_users}
     db.close()
 
     def override_get_db():
@@ -51,6 +56,8 @@ def test_env():
             "dept_hdr": {"X-Demo-User-Id": str(users["DEPARTMENT_REQUESTER"])},
             "dev_hdr": {"X-Demo-User-Id": str(users["INTERNAL_DEVELOPER"])},
             "pmo_hdr": {"X-Demo-User-Id": str(users["PMO_EXECUTIVE"])},
+            "mant_hdr": {"X-Demo-User-Id": str(by_email["mantenimiento@empresa.local"])},
+            "ing_hdr": {"X-Demo-User-Id": str(by_email["ingenieria@empresa.local"])},
         }
     app.dependency_overrides.clear()
     Base.metadata.drop_all(bind=engine)

@@ -16,6 +16,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.auth import can_access_intake, can_access_project
 from app.integrations import get_config_value
 from app.models import (
     ChangeRequest,
@@ -193,12 +194,23 @@ def _execute_tool(
     name: str,
     args: dict[str, Any],
     db: Session,
+    user: User,
     suggested_actions: list[dict[str, Any]],
 ) -> dict[str, Any]:
     if name == "get_portfolio_summary":
-        projects = db.scalars(select(Project).order_by(Project.portfolio_priority_rank, Project.id)).all()
-        intakes = db.scalars(select(ProjectIntake).order_by(ProjectIntake.created_at.desc())).all()
-        alerts = db.scalars(select(SystemAlert).where(SystemAlert.is_resolved.is_(False))).all()
+        projects = [
+            p for p in db.scalars(select(Project).order_by(Project.portfolio_priority_rank, Project.id)).all()
+            if can_access_project(user, p)
+        ]
+        allowed_pids = {p.id for p in projects}
+        intakes = [
+            i for i in db.scalars(select(ProjectIntake).order_by(ProjectIntake.created_at.desc())).all()
+            if can_access_intake(user, i)
+        ]
+        alerts = [
+            a for a in db.scalars(select(SystemAlert).where(SystemAlert.is_resolved.is_(False))).all()
+            if a.project_id is None or a.project_id in allowed_pids
+        ]
         depts = {d.id: d.name for d in db.scalars(select(Department)).all()}
         return {
             "active_projects": [
@@ -225,8 +237,8 @@ def _execute_tool(
     if name == "get_project_diagnostics":
         pid = int(args.get("project_id") or 0)
         p = db.get(Project, pid)
-        if not p:
-            return {"error": f"No existe ningún proyecto con ID {pid}."}
+        if not p or not can_access_project(user, p):
+            return {"error": f"No tienes acceso o no existe ningún proyecto con ID {pid} en tu espacio de trabajo."}
         gate = evaluate_project_next_gate(db, p)
         reqs = db.scalars(select(Requirement).where(Requirement.project_id == p.id)).all()
         tasks = db.scalars(select(WbsTask).where(WbsTask.project_id == p.id)).all()
@@ -304,7 +316,7 @@ def _build_system_prompt(user: User, active_view: str, active_project_id: int | 
     proj_ctx = "Ningún proyecto seleccionado actualmente."
     if active_project_id:
         p = db.get(Project, active_project_id)
-        if p:
+        if p and can_access_project(user, p):
             gate = evaluate_project_next_gate(db, p)
             proj_ctx = (
                 f"Proyecto activo: {p.project_code} — '{p.title}' (ID={p.id}), fase={p.lifecycle_phase}, "
@@ -336,6 +348,7 @@ def _call_gemini(
     history: list[dict[str, str]],
     user_message: str,
     db: Session,
+    user: User,
     suggested_actions: list[dict[str, Any]],
 ) -> tuple[str, list[str]]:
     url = f"{settings['base_url']}/models/{settings['model']}:generateContent"
@@ -378,7 +391,7 @@ def _call_gemini(
                 fname = fc["name"]
                 fargs = fc.get("args") or {}
                 tools_used.append(fname)
-                result = _execute_tool(fname, fargs, db, suggested_actions)
+                result = _execute_tool(fname, fargs, db, user, suggested_actions)
                 response_parts.append({"functionResponse": {"name": fname, "response": {"result": result}}})
             contents.append({"role": "user", "parts": response_parts})
 
@@ -391,6 +404,7 @@ def _call_openai_compatible(
     history: list[dict[str, str]],
     user_message: str,
     db: Session,
+    user: User,
     suggested_actions: list[dict[str, Any]],
 ) -> tuple[str, list[str]]:
     url = f"{settings['base_url']}/chat/completions"
@@ -444,7 +458,7 @@ def _call_openai_compatible(
                 except json.JSONDecodeError:
                     fargs = {}
                 tools_used.append(fname)
-                result = _execute_tool(fname, fargs, db, suggested_actions)
+                result = _execute_tool(fname, fargs, db, user, suggested_actions)
                 messages.append({
                     "role": "tool",
                     "tool_call_id": tc.get("id", fname),
@@ -473,9 +487,9 @@ def run_ai_agent_turn(
     suggested_actions: list[dict[str, Any]] = []
 
     if settings["provider"] == "gemini":
-        reply, tools_used = _call_gemini(settings, system_prompt, history, message, db, suggested_actions)
+        reply, tools_used = _call_gemini(settings, system_prompt, history, message, db, user, suggested_actions)
     else:
-        reply, tools_used = _call_openai_compatible(settings, system_prompt, history, message, db, suggested_actions)
+        reply, tools_used = _call_openai_compatible(settings, system_prompt, history, message, db, user, suggested_actions)
 
     return {
         "reply": reply,

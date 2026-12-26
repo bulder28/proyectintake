@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.auth import get_current_user, log_audit, require_roles
+from app.auth import get_current_user, log_audit, require_roles, verify_project_path_access
 from app.database import get_db
 from app.integrations import dispatch_event, get_config_value
 from app.models import (
@@ -43,7 +43,11 @@ from app.models import (
 )
 from app.rules import HANDOFF_SIX_AXES, classify_inherited_risk
 
-router = APIRouter(prefix="/api/projects/{project_id}/closure", tags=["Módulo 5: UAT, Despliegue, Handoff y Cierre"])
+router = APIRouter(
+    prefix="/api/projects/{project_id}/closure",
+    tags=["Módulo 5: UAT, Despliegue, Handoff y Cierre"],
+    dependencies=[Depends(verify_project_path_access)],
+)
 cicd_router = APIRouter(tags=["CI/CD · Certificación SHA-256 Automatizada"])
 
 

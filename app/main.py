@@ -22,7 +22,7 @@ from app.routers import (
     module4_execution,
     module5_closure,
 )
-from app.seed import seed_initial_data
+from app.seed import ensure_multi_department_workspaces, seed_initial_data
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
@@ -34,6 +34,7 @@ async def lifespan(_app: FastAPI):
     db = SessionLocal()
     try:
         seed_initial_data(db)
+        ensure_multi_department_workspaces(db)
     finally:
         db.close()
     yield

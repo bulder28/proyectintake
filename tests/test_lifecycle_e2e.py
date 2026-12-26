@@ -1337,6 +1337,74 @@ def test_ai_agent_real_tool_calling_and_config_masking(test_env, monkeypatch):
     assert "PRJ-2026-0001" in body["reply"]
 
 
+def test_multi_user_workspace_isolation_and_user_admin(test_env):
+    """Verifica aislamiento real por espacio/departamento: Jefe de Mantenimiento solo ve sus cronogramas/tareas y Jefe de Ingeniería solo ve los suyos, además de CRUD de departamentos/usuarios."""
+    c = test_env["client"]
+    mant_h = test_env["mant_hdr"]
+    ing_h = test_env["ing_hdr"]
+    pmo_h = test_env["pmo_hdr"]
+
+    # 1. Jefe de Mantenimiento: solo ve PRJ-2026-MANT en dashboard, cronograma y búsqueda
+    d_mant = c.get("/api/dashboard", headers=mant_h).json()
+    mant_codes = [p["project_code"] for p in d_mant["projects"]]
+    assert mant_codes == ["PRJ-2026-MANT"]
+    mant_pid = d_mant["projects"][0]["id"]
+    assert d_mant["workspace_scope"]["mode"] == "DEPARTMENT"
+    assert "Mantenimiento" in d_mant["workspace_scope"]["department_name"]
+
+    # Puede ver su propio cronograma Gantt y tablero
+    assert c.get(f"/api/projects/{mant_pid}/planning", headers=mant_h).status_code == 200
+    assert c.get(f"/api/projects/{mant_pid}/execution", headers=mant_h).status_code == 200
+
+    # 2. Jefe de Proyectos de Ingeniería: solo ve PRJ-2026-ING
+    d_ing = c.get("/api/dashboard", headers=ing_h).json()
+    ing_codes = [p["project_code"] for p in d_ing["projects"]]
+    assert ing_codes == ["PRJ-2026-ING"]
+    ing_pid = d_ing["projects"][0]["id"]
+
+    # 3. Aislamiento estricto cruzado (HTTP 403 Forbidden entre espacios)
+    assert c.get(f"/api/projects/{ing_pid}/planning", headers=mant_h).status_code == 403
+    assert c.get(f"/api/projects/{ing_pid}/execution", headers=mant_h).status_code == 403
+    assert c.get(f"/api/projects/{ing_pid}/overview", headers=mant_h).status_code == 403
+    assert c.get(f"/api/projects/{mant_pid}/planning", headers=ing_h).status_code == 403
+
+    # Búsqueda global (Ctrl+K) tampoco filtra proyectos/tareas de otros departamentos
+    s_mant = c.get("/api/search?q=Planos", headers=mant_h).json()
+    assert s_mant["projects"] == []
+    assert s_mant["tasks"] == []
+    s_ing = c.get("/api/search?q=Planos", headers=ing_h).json()
+    assert len(s_ing["projects"]) == 1
+
+    # 4. PMO ve todos los espacios y puede filtrar por departamento
+    d_pmo_all = c.get("/api/dashboard", headers=pmo_h).json()
+    assert len(d_pmo_all["projects"]) >= 3
+    mant_dept_id = d_mant["projects"][0]["department_id"]
+    d_pmo_filt = c.get(f"/api/dashboard?department_id={mant_dept_id}", headers=pmo_h).json()
+    assert [p["project_code"] for p in d_pmo_filt["projects"]] == ["PRJ-2026-MANT"]
+
+    # 5. PMO crea un nuevo departamento (Producción) y su Jefe -> espacio limpio independiente
+    r_dept = c.post("/api/departments", headers=pmo_h, json={"code": "PROD", "name": "Producción y Calidad", "cost_center": "CC-600"})
+    assert r_dept.status_code == 201
+    prod_dept_id = r_dept.json()["id"]
+
+    r_user = c.post(
+        "/api/users",
+        headers=pmo_h,
+        json={
+            "email": "produccion@empresa.local",
+            "full_name": "Marta León (Jefa de Producción)",
+            "password": "ProdPassword2026!",
+            "role": "DEPARTMENT_REQUESTER",
+            "department_id": prod_dept_id,
+        },
+    )
+    assert r_user.status_code == 201
+    prod_hdr = {"X-Demo-User-Id": str(r_user.json()["id"])}
+    assert c.get("/api/dashboard", headers=prod_hdr).json()["projects"] == []
+    assert c.get(f"/api/projects/{mant_pid}/overview", headers=prod_hdr).status_code == 403
+
+
+
 
 
 

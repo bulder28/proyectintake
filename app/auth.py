@@ -15,7 +15,7 @@ from fastapi import Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import AuditLog, User
+from app.models import AuditLog, Project, ProjectIntake, User
 
 APP_ENV = os.getenv("APP_ENV", "demo").strip().lower()  # demo | production
 SECRET_KEY = os.getenv("APP_SECRET_KEY", "proyectintake-local-dev-secret-key-2026")
@@ -121,6 +121,66 @@ def require_roles(user: User, allowed_roles: Iterable[str], action_desc: str = "
                 f"Roles permitidos: {', '.join(allowed_roles)}."
             ),
         )
+
+
+def can_access_project(user: User, project: Project) -> bool:
+    """Aislamiento multi-espacio por departamento/usuario.
+
+    - PMO_EXECUTIVE: visión global corporativa de todos los departamentos.
+    - INTERNAL_DEVELOPER: proyectos asignados a él, sin desarrollador asignado o de su departamento.
+    - DEPARTMENT_REQUESTER: EXCLUSIVAMENTE proyectos de su departamento o donde es business_owner.
+    """
+    if user.role == "PMO_EXECUTIVE":
+        return True
+    if user.role == "INTERNAL_DEVELOPER":
+        if project.assigned_developer_id is None or project.assigned_developer_id == user.id:
+            return True
+        return user.department_id is not None and project.department_id == user.department_id
+    # DEPARTMENT_REQUESTER: estrictamente aislado a su departamento / propiedad
+    if project.business_owner_id == user.id:
+        return True
+    return user.department_id is not None and project.department_id == user.department_id
+
+
+def can_access_intake(user: User, intake: ProjectIntake) -> bool:
+    """Aislamiento de solicitudes M1: cada departamento solo ve sus propias solicitudes."""
+    if user.role in ("PMO_EXECUTIVE", "INTERNAL_DEVELOPER"):
+        return True
+    if intake.initiator_id == user.id:
+        return True
+    return user.department_id is not None and intake.department_id == user.department_id
+
+
+def assert_project_access(user: User, project: Project) -> None:
+    if not can_access_project(user, project):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                "Acceso restringido al espacio de trabajo: este proyecto pertenece a otro departamento. "
+                "Solo los miembros de ese departamento, el desarrollador asignado o PMO pueden consultarlo."
+            ),
+        )
+
+
+def assert_intake_access(user: User, intake: ProjectIntake) -> None:
+    if not can_access_intake(user, intake):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Acceso restringido: esta solicitud pertenece a otro departamento.",
+        )
+
+
+def verify_project_path_access(
+    project_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Project:
+    """Dependencia de router que blinda todos los endpoints /api/projects/{project_id}/* por espacio de usuario."""
+    project = db.get(Project, project_id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Proyecto no encontrado")
+    assert_project_access(user, project)
+    return project
 
 
 def log_audit(

@@ -26,6 +26,7 @@ export const state = {
   activeView: 'dashboard', // Inicia en Vista Inicial adaptada a cada Rol (Role-Based Home View)
   alerts: [],
   lastUpdated: null,
+  dashboardDeptFilter: null,
   securityMode: { app_env: 'demo', demo_impersonation_allowed: true },
 };
 
@@ -519,7 +520,12 @@ export function openGlobalCreateModal(defaultType = 'task', intakeDraft = null) 
             <div class="form-group">
               <label>Departamento *</label>
               <select name="department_id">
-                ${state.departments.map((d) => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('')}
+                ${(state.currentUser?.role === 'DEPARTMENT_REQUESTER' && state.currentUser?.department_id
+                  ? state.departments.filter((d) => d.id === state.currentUser.department_id)
+                  : state.departments
+                )
+                  .map((d) => `<option value="${d.id}" ${d.id === state.currentUser?.department_id ? 'selected' : ''}>${escapeHtml(d.name)}</option>`)
+                  .join('')}
               </select>
             </div>
             <div class="form-group"><label>Deptos afectados</label><input type="number" min="1" name="affected_departments_count" value="1" /></div>
@@ -796,9 +802,11 @@ async function bootstrap() {
       if (selected) {
         clearAccessToken();
         state.currentUser = selected;
+        state.activeProjectId = null;
+        state.dashboardDeptFilter = null;
         setActiveUserId(selected.id);
         syncAvatar();
-        showToast(`Perfil activo: ${selected.full_name} · ${ROLE_LABELS[selected.role]}`, 'success');
+        showToast(`Espacio activo: ${selected.full_name} · ${selected.department_name || ROLE_LABELS[selected.role]}`, 'success');
         renderCurrentView();
       }
     });
