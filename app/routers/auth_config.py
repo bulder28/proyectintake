@@ -112,6 +112,7 @@ def get_security_posture(user: User = Depends(get_current_user), db: Session = D
         "cicd_ingest_token_configured": bool(integ.get("cicd_ingest_token")),
         "login_rate_limiting_enabled": True,
         "ssrf_imds_blocked": True,
+        "api_docs_disabled": env == "production" and os.getenv("ENABLE_API_DOCS", "false").strip().lower() not in ("1", "true", "yes"),
         "db_url_type": "postgresql" if os.getenv("DATABASE_URL", "sqlite").startswith("postgres") else "sqlite",
     }
 

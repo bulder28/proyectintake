@@ -8,7 +8,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.automations import ensure_default_automation_rules
@@ -66,10 +66,23 @@ app.add_middleware(
 )
 
 
+_API_DOC_PATHS = {"/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"}
+
+
+def is_api_docs_enabled() -> bool:
+    """En modo producción, Swagger/ReDoc/OpenAPI quedan deshabilitados por defecto (OWASP API8/API9)."""
+    if os.getenv("ENABLE_API_DOCS", "false").strip().lower() in ("1", "true", "yes"):
+        return True
+    return os.getenv("APP_ENV", "production").strip().lower() != "production"
+
+
 @app.middleware("http")
 async def security_headers_middleware(request: Request, call_next):
-    """Cabeceras de seguridad HTTP (OWASP / Hardening On-Premise)."""
-    response = await call_next(request)
+    """Cabeceras de seguridad HTTP (OWASP / Hardening On-Premise) y bloqueo de /docs en producción."""
+    if request.url.path in _API_DOC_PATHS and not is_api_docs_enabled():
+        response = JSONResponse(status_code=404, content={"detail": "Not Found"})
+    else:
+        response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")

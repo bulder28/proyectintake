@@ -114,6 +114,7 @@ export async function renderSettingsView(root) {
                 <span>CORS restringido a orígenes explícitos</span>${badgeBool(posture.cors_restricted, 'Restringido', 'Abierto (*)')}
                 <span>Cabeceras OWASP (X-Frame, nosniff, no-store)</span>${badgeBool(posture.security_headers_enabled, 'Activas', 'Inactivas')}
                 <span>Bloqueo anti-SSRF (IMDS / esquemas peligrosos)</span>${badgeBool(posture.ssrf_imds_blocked, 'Activo', 'Inactivo')}
+                <span>Swagger / OpenAPI (/docs) oculto en producción</span>${badgeBool(posture.api_docs_disabled, 'Bloqueado (404)', 'Visible (Demo)')}
                 <span>Secretos Webhooks (Jira / Trello / CI-CD)</span><span class="muted">${posture.jira_webhook_secret_configured ? '✓Jira' : '○Jira'} · ${posture.trello_hmac_secret_configured ? '✓Trello' : '○Trello'} · ${posture.cicd_ingest_token_configured ? '✓CI/CD' : '○CI/CD'}</span>
                 <span>Motor de Base de Datos</span><span class="badge badge-blue">${escapeHtml(posture.db_url_type.toUpperCase())}</span>
               </div>
