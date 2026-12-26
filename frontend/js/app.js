@@ -2,6 +2,7 @@ import { apiFetch, clearAccessToken, getAccessToken, getActiveUserId, setAccessT
 import { closeDrawer, openTaskDrawer } from './drawer.js';
 import { isGuideModeEnabled, openHelpCenterModal, renderContextualHelpBanner, setGuideModeEnabled, syncGuideToggleButton } from './help_guide.js';
 import { openAiPanel, setupAiPanel } from './ai_chat.js';
+import { setupCommandPalette } from './command_palette.js';
 import { renderDashboard } from './views/dashboard.js';
 import { renderIntakeView } from './views/intake.js';
 import { renderCapacityView } from './views/capacity.js';
@@ -576,10 +577,7 @@ function setupGlobalSearch() {
   let timer = null;
 
   document.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-      e.preventDefault();
-      input.focus();
-    } else if (e.key === 'Escape') {
+    if (e.key === 'Escape') {
       drop.classList.add('hidden');
       closeDrawer();
       closeModal();
@@ -690,6 +688,7 @@ async function bootstrap() {
   });
 
   setupGlobalSearch();
+  setupCommandPalette();
   setupAiPanel();
   syncGuideToggleButton();
 

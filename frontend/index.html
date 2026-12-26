@@ -27,8 +27,8 @@
 
     <div class="topbar-right">
       <div class="global-search-wrap" role="search">
-        <span class="search-icon" aria-hidden="true">🔍</span>
-        <input type="text" id="global-search-input" class="global-search-input" aria-label="Buscar proyectos, tareas, requisitos o cambios" placeholder="Buscar PRJ-, T-, REQ-... (Ctrl+K)" autocomplete="off" />
+        <span class="search-icon" aria-hidden="true">⌘</span>
+        <input type="text" id="global-search-input" class="global-search-input" aria-label="Abrir paleta de comandos y búsqueda (Ctrl+K)" placeholder="Comandos y búsqueda rápida... (Ctrl+K)" autocomplete="off" readonly style="cursor:pointer;" />
         <div id="global-search-results" class="search-dropdown hidden" role="listbox"></div>
       </div>
 
@@ -220,6 +220,23 @@
       <button type="submit" class="btn btn-primary btn-sm">Enviar</button>
     </form>
   </aside>
+
+  <!-- Bloque 2: Paleta de Comandos Ejecutable estilo Linear (Ctrl+K) -->
+  <div id="cmd-palette-backdrop" class="cmd-palette-backdrop hidden">
+    <div class="cmd-palette-dialog" role="dialog" aria-modal="true" aria-label="Paleta de comandos STULZ ProyectIntake">
+      <div class="cmd-input-row">
+        <span class="cmd-search-ico" aria-hidden="true">⌘</span>
+        <input id="cmd-palette-input" type="text" placeholder="Escribe un comando, tarea, proyecto o espacio (ej. 'gantt', 'mantenimiento', 'crear tarea', 'what-if')..." autocomplete="off" />
+        <kbd class="cmd-kbd">ESC</kbd>
+      </div>
+      <div id="cmd-palette-list" class="cmd-palette-list" role="listbox"></div>
+      <div class="cmd-palette-footer">
+        <span><kbd class="cmd-kbd">↑</kbd> <kbd class="cmd-kbd">↓</kbd> Mover</span>
+        <span><kbd class="cmd-kbd">Enter</kbd> Ejecutar</span>
+        <span><kbd class="cmd-kbd">Ctrl+K</kbd> Abrir/Cerrar</span>
+      </div>
+    </div>
+  </div>
 
   <div id="toast-container" class="toast-container" role="status" aria-live="polite"></div>
 
