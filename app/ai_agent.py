@@ -59,7 +59,7 @@ VIEW_DESCRIPTIONS_ES = {
 }
 
 DEFAULT_MODELS = {
-    "gemini": "gemini-2.5-flash",
+    "gemini": "gemini-3.5-flash-lite",
     "openai": "gpt-4o-mini",
     "ollama": "qwen2.5:7b",
 }
@@ -101,7 +101,12 @@ def resolve_ai_settings(db: Session) -> dict[str, Any]:
             api_key = env_generic
 
     base_url = (stored.get("base_url") or os.getenv("AI_BASE_URL") or (env_ollama if provider == "ollama" else "") or DEFAULT_BASE_URLS.get(provider, "")).strip().rstrip("/")
-    model = (stored.get("model") or os.getenv("AI_MODEL") or DEFAULT_MODELS.get(provider, "gemini-2.5-flash")).strip()
+    raw_model = (stored.get("model") or os.getenv("AI_MODEL") or DEFAULT_MODELS.get(provider, "gemini-3.5-flash-lite")).strip()
+    # Migración automática de modelos Gemini retirados
+    if provider == "gemini" and raw_model in ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"):
+        model = "gemini-3.5-flash-lite"
+    else:
+        model = raw_model
     enabled = stored.get("enabled", True)
 
     configured = bool(enabled) and (
@@ -351,7 +356,8 @@ def _call_gemini(
     user: User,
     suggested_actions: list[dict[str, Any]],
 ) -> tuple[str, list[str]]:
-    url = f"{settings['base_url']}/models/{settings['model']}:generateContent"
+    active_model = settings["model"]
+    url = f"{settings['base_url']}/models/{active_model}:generateContent"
     params = {"key": settings["api_key"]}
     tools_payload = [{"functionDeclarations": _tool_definitions()}]
 
@@ -371,6 +377,11 @@ def _call_gemini(
                 "generationConfig": {"temperature": 0.35},
             }
             resp = client.post(url, params=params, json=body)
+            if resp.status_code == 404 and active_model != "gemini-3.5-flash-lite":
+                active_model = "gemini-3.5-flash-lite"
+                settings["model"] = active_model
+                url = f"{settings['base_url']}/models/{active_model}:generateContent"
+                resp = client.post(url, params=params, json=body)
             if resp.status_code >= 400:
                 detail = resp.text[:400]
                 raise RuntimeError(f"Error de Google Gemini ({resp.status_code}): {detail}")

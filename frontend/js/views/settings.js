@@ -8,7 +8,7 @@ export async function renderSettingsView(root) {
     apiFetch('/api/integrations/outbox'),
     apiFetch('/api/audit-logs'),
     canEdit ? apiFetch('/api/security/posture').catch(() => null) : Promise.resolve(null),
-    apiFetch('/api/ai/status').catch(() => ({ configured: false, provider: 'gemini', model: 'gemini-2.5-flash' })),
+    apiFetch('/api/ai/status').catch(() => ({ configured: false, provider: 'gemini', model: 'gemini-3.5-flash-lite' })),
     canEdit ? apiFetch('/api/users').catch(() => []) : Promise.resolve([]),
   ]);
   const aiCfg = cfg.ai_agent_settings?.value || {};
@@ -43,14 +43,14 @@ export async function renderSettingsView(root) {
           <div class="form-group">
             <label>Proveedor LLM Real</label>
             <select name="provider" id="ai-provider-select">
-              <option value="gemini" ${(aiCfg.provider || aiStatus.provider) === 'gemini' ? 'selected' : ''}>Google Gemini (gemini-2.5-flash — capa gratuita)</option>
+              <option value="gemini" ${(aiCfg.provider || aiStatus.provider) === 'gemini' ? 'selected' : ''}>Google Gemini (gemini-3.5-flash-lite — recomendado)</option>
               <option value="openai" ${(aiCfg.provider || aiStatus.provider) === 'openai' ? 'selected' : ''}>OpenAI / Compatible (OpenAI, Groq, OpenRouter)</option>
               <option value="ollama" ${(aiCfg.provider || aiStatus.provider) === 'ollama' ? 'selected' : ''}>Ollama Local (100% Privado en tu PC o VM)</option>
             </select>
           </div>
           <div class="form-group">
             <label>Modelo</label>
-            <input type="text" name="model" id="ai-model-input" value="${escapeHtml(aiCfg.model || aiStatus.model || 'gemini-2.5-flash')}" placeholder="gemini-2.5-flash / gpt-4o-mini / qwen2.5:7b" />
+            <input type="text" name="model" id="ai-model-input" value="${escapeHtml(aiCfg.model || aiStatus.model || 'gemini-3.5-flash-lite')}" placeholder="gemini-3.5-flash-lite / gpt-4o-mini / qwen2.5:7b" />
           </div>
           <div class="form-group">
             <label>API Key ${aiCfg.has_api_key ? '(guardada: ' + escapeHtml(aiCfg.api_key || '••••') + ' — déjala vacía para mantenerla)' : '(no requerida para Ollama local)'}</label>
@@ -422,7 +422,7 @@ export async function renderSettingsView(root) {
     const mEl = root.querySelector('#ai-model-input');
     const uEl = root.querySelector('#ai-baseurl-input');
     if (p === 'gemini') {
-      if (mEl) mEl.value = 'gemini-2.5-flash';
+      if (mEl) mEl.value = 'gemini-3.5-flash-lite';
       if (uEl) uEl.value = '';
     } else if (p === 'openai') {
       if (mEl) mEl.value = 'gpt-4o-mini';

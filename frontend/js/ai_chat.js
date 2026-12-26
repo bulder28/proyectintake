@@ -23,7 +23,7 @@ async function refreshAiStatus() {
   try {
     chatState.status = await apiFetch('/api/ai/status');
   } catch {
-    chatState.status = { configured: false, provider: 'gemini', model: 'gemini-2.5-flash' };
+    chatState.status = { configured: false, provider: 'gemini', model: 'gemini-3.5-flash-lite' };
   }
   const pill = document.getElementById('ai-status-pill');
   if (pill && chatState.status) {
@@ -75,7 +75,7 @@ function renderMessages() {
         <div style="font-size:12px;color:var(--text-secondary);margin-bottom:10px;">
           Elige en 30 segundos cualquiera de estas 3 opciones reales:
           <ul style="margin:6px 0 0 18px;padding:0;line-height:1.55;">
-            <li><strong>Google Gemini</strong> (<code>gemini-2.5-flash</code> — tiene capa gratuita en Google AI Studio).</li>
+            <li><strong>Google Gemini</strong> (<code>gemini-3.5-flash-lite</code> — tiene capa gratuita en Google AI Studio).</li>
             <li><strong>OpenAI / Groq / OpenRouter</strong> (cualquier endpoint compatible).</li>
             <li><strong>Ollama Local (100% Privado On-Premise)</strong> en tu propio PC o VM sin enviar datos fuera.</li>
           </ul>
