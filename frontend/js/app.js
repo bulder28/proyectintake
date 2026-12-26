@@ -1,7 +1,6 @@
 import { apiFetch, clearAccessToken, getAccessToken, getActiveUserId, setAccessToken, setActiveUserId } from './api.js';
 import { closeDrawer, openTaskDrawer } from './drawer.js';
 import { isGuideModeEnabled, openHelpCenterModal, renderContextualHelpBanner, setGuideModeEnabled, syncGuideToggleButton } from './help_guide.js';
-import { openAiPanel, setupAiPanel } from './ai_chat.js';
 import { setupCommandPalette } from './command_palette.js';
 import { renderDashboard } from './views/dashboard.js';
 import { renderIntakeView } from './views/intake.js';
@@ -329,7 +328,7 @@ export async function renderCurrentView() {
   actionsEl.innerHTML = '';
 
   const isGlobal = GLOBAL_VIEWS.has(state.activeView);
-  renderContextualHelpBanner(state.activeView, (prompt) => openAiPanel(prompt));
+  renderContextualHelpBanner(state.activeView);
 
   try {
     if (isGlobal) {
@@ -706,7 +705,6 @@ async function bootstrap() {
 
   setupGlobalSearch();
   setupCommandPalette();
-  setupAiPanel();
   syncGuideToggleButton();
 
   // Tema Claro / Oscuro STULZ persistido
@@ -790,7 +788,7 @@ async function bootstrap() {
   document.getElementById('btn-toggle-guide')?.addEventListener('click', () => {
     setGuideModeEnabled(!isGuideModeEnabled());
     syncGuideToggleButton();
-    renderContextualHelpBanner(state.activeView, (prompt) => openAiPanel(prompt));
+    renderContextualHelpBanner(state.activeView);
   });
   document.getElementById('btn-help-center')?.addEventListener('click', () => openHelpCenterModal('tour'));
 

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 from typing import Any
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
@@ -108,7 +110,6 @@ def get_security_posture(user: User = Depends(get_current_user), db: Session = D
         "jira_webhook_secret_configured": bool(integ.get("jira_webhook_secret")),
         "trello_hmac_secret_configured": bool(integ.get("trello_api_secret")),
         "cicd_ingest_token_configured": bool(integ.get("cicd_ingest_token")),
-        "ai_local_only_enforced": True,
         "login_rate_limiting_enabled": True,
         "ssrf_imds_blocked": True,
         "db_url_type": "postgresql" if os.getenv("DATABASE_URL", "sqlite").startswith("postgres") else "sqlite",
@@ -441,22 +442,51 @@ def get_consolidated_capacity(user: User = Depends(get_current_user), db: Sessio
     return {"developers": [compute_developer_weekly_load(db, d.id) for d in devs]}
 
 
+def _validate_outbound_url(raw_url: str, field_name: str) -> None:
+    """Protección OWASP API7 (SSRF): bloquea esquemas no HTTP(S), metadatos cloud (IMDS) e IPs reservadas."""
+    url = str(raw_url or "").strip()
+    if not url:
+        return
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"URL inválida en {field_name}: solo se permiten esquemas http:// o https://",
+        )
+    host = (parsed.hostname or "").strip().lower()
+    if not host:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"URL inválida en {field_name}: falta el nombre de host.",
+        )
+    blocked_hosts = {"metadata.google.internal", "metadata.goog", "169.254.169.254", "169.254.170.2"}
+    if host in blocked_hosts:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"URL bloqueada por política anti-SSRF en {field_name}: host restringido ({host}).",
+        )
+    try:
+        ip_obj = ipaddress.ip_address(host)
+        if ip_obj.is_link_local or ip_obj.is_unspecified or ip_obj.is_multicast:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"URL bloqueada por política anti-SSRF en {field_name}: dirección IP restringida ({host}).",
+            )
+    except ValueError:
+        pass
+
+
 @router.get("/config")
 def get_system_config(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     rows = db.scalars(select(SystemConfig).order_by(SystemConfig.key)).all()
-    is_privileged = user.role in ("PMO_EXECUTIVE", "INTERNAL_DEVELOPER")
     result = {}
     for r in rows:
+        if r.key == "ai_agent_settings":
+            continue
         try:
             val = json.loads(r.value_json)
         except json.JSONDecodeError:
             val = r.value_json
-        if r.key == "ai_agent_settings" and isinstance(val, dict):
-            safe_val = dict(val)
-            raw_key = str(safe_val.get("api_key") or "")
-            safe_val["has_api_key"] = bool(raw_key)
-            safe_val["api_key"] = ("••••" + raw_key[-4:]) if (raw_key and is_privileged) else ""
-            val = safe_val
         result[r.key] = {"value": val, "description": r.description, "updated_at": r.updated_at.isoformat()}
     return result
 
@@ -469,21 +499,11 @@ def update_system_config(
 ):
     require_roles(user, ["PMO_EXECUTIVE", "INTERNAL_DEVELOPER"], "modificar umbrales y configuración del sistema")
     for key, val in payload.updates.items():
-        if key == "ai_agent_settings" and isinstance(val, dict):
-            from app.ai_agent import validate_local_ai_config
-            try:
-                validate_local_ai_config(val)
-            except ValueError as exc:
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-            existing = get_config_value(db, "ai_agent_settings", {}) or {}
-            merged = dict(val)
-            incoming_key = str(merged.get("api_key") or "").strip()
-            if not incoming_key or incoming_key.startswith("••••"):
-                merged["api_key"] = existing.get("api_key", "")
-            merged.pop("has_api_key", None)
-            set_config_value(db, key, merged)
-        else:
-            set_config_value(db, key, val)
+        if key == "integrations_settings" and isinstance(val, dict):
+            for url_field in ("jira_base_url", "trello_callback_url", "github_webhook_url", "webhook_url"):
+                if url_field in val:
+                    _validate_outbound_url(val.get(url_field, ""), url_field)
+        set_config_value(db, key, val)
     db.commit()
     return {"status": "ok", "updated_keys": list(payload.updates.keys())}
 

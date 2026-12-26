@@ -11,7 +11,6 @@ import {
   showToast,
   state,
 } from './app.js';
-import { openAiPanel } from './ai_chat.js';
 import { openTaskDrawer } from './drawer.js';
 import { isGuideModeEnabled, openHelpCenterModal, renderContextualHelpBanner, setGuideModeEnabled, syncGuideToggleButton } from './help_guide.js';
 
@@ -93,16 +92,8 @@ function getStaticCommands() {
     { group: 'NAVEGACIÓN', icon: '🚀', title: 'Ir a Módulo 5 · Lanzamiento, SHA-256, Handoff y Adopción', keywords: 'despliegue rollback sha256 handoff acta dora adopcion m5', run: () => navigate('releases') },
     { group: 'NAVEGACIÓN', icon: '📥', title: 'Ir a Módulo 1 · Admisión de Proyectos', keywords: 'admision intake m1 peticiones', run: () => navigate('intake') },
     { group: 'NAVEGACIÓN', icon: '🗓️', title: 'Ir a Capacidad del Equipo', keywords: 'capacidad horas semana sobrecarga', run: () => navigate('capacity') },
-    { group: 'NAVEGACIÓN', icon: '⚙️', title: 'Ir a Configuración, Usuarios, IA Local y Seguridad', keywords: 'configuracion usuarios seguridad ollama ia', run: () => navigate('settings') },
-    // Interfaz y Copiloto
-    {
-      group: 'ENTORNO Y AYUDA',
-      icon: '✨',
-      title: 'Abrir Copiloto Agente IA Local',
-      hint: '100% Privado',
-      keywords: 'ia agente copiloto chat ollama local',
-      run: () => openAiPanel(),
-    },
+    { group: 'NAVEGACIÓN', icon: '⚙️', title: 'Ir a Configuración, Usuarios y Seguridad', keywords: 'configuracion usuarios seguridad conectores', run: () => navigate('settings') },
+    // Interfaz y Ayuda
     {
       group: 'ENTORNO Y AYUDA',
       icon: '💡',
@@ -111,7 +102,7 @@ function getStaticCommands() {
       run: () => {
         setGuideModeEnabled(!isGuideModeEnabled());
         syncGuideToggleButton();
-        renderContextualHelpBanner(state.activeView, (p) => openAiPanel(p));
+        renderContextualHelpBanner(state.activeView);
       },
     },
     {

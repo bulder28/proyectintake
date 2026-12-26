@@ -40,7 +40,6 @@ export const VIEW_GUIDES = {
     },
     tip: 'Usa la búsqueda superior (Ctrl+K) para saltar directamente a cualquier tarea, requisito o proyecto.',
     terms: ['Puerta de Revisión (Gate)', 'Separación de Funciones (SoD)'],
-    aiPrompt: 'Resume qué es lo más urgente que debo hacer hoy según mi rol y el estado actual de la cartera.',
   },
   intake: {
     title: 'Módulo 1 · Pedir una nueva aplicación o mejora',
@@ -52,7 +51,6 @@ export const VIEW_GUIDES = {
     },
     tip: 'Si marcas una solicitud como Urgente, deberás indicar obligatoriamente la fecha límite real.',
     terms: ['Carril Ligero vs. Flujo Completo', 'Separación de Funciones (SoD)'],
-    aiPrompt: 'Ayúdame a redactar una solicitud de proyecto clara para el Módulo 1 a partir de una idea de mi departamento.',
   },
   capacity: {
     title: 'Calendario real de carga del desarrollador',
@@ -64,19 +62,17 @@ export const VIEW_GUIDES = {
     },
     tip: 'El sistema bloquea automáticamente nuevas tareas si superan el límite semanal configurado (35h por defecto).',
     terms: ['Puerta de Revisión (Gate)'],
-    aiPrompt: 'Analiza la capacidad actual del equipo de desarrollo y dime qué semanas tienen margen libre.',
   },
   settings: {
-    title: 'Configuración, Conectores, Agente IA y Seguridad',
-    plain: 'Centro de control para ajustar reglas de negocio, conectar Jira/Trello, activar tu Agente IA real y auditar la seguridad.',
+    title: 'Configuración, Usuarios, Conectores y Seguridad',
+    plain: 'Centro de control para gestionar espacios departamentales, ajustar reglas de negocio, conectar Jira/Trello y auditar la seguridad on-premise.',
     byRole: {
       DEPARTMENT_REQUESTER: 'Puedes rotar tu contraseña personal y consultar el historial transparente de auditoría.',
-      INTERNAL_DEVELOPER: 'Conecta aquí tu clave de Google Gemini, OpenAI o Ollama local para activar el Agente IA, configura Jira/Trello y revisa la Postura de Seguridad.',
+      INTERNAL_DEVELOPER: 'Gestiona espacios y usuarios, configura los conectores Jira/Trello y revisa la Postura de Seguridad on-premise.',
       PMO_EXECUTIVE: 'Ajusta el umbral del Carril Rápido (horas/departamentos), límites WIP y verifica que la instancia esté endurecida para producción.',
     },
-    tip: 'En la tarjeta "Agente IA Real" puedes probar tu conexión con un solo clic.',
+    tip: 'Revisa periódicamente la tarjeta de Postura de Seguridad para validar el endurecimiento del entorno.',
     terms: ['Carril Ligero vs. Flujo Completo', 'Límite WIP (Kanban)'],
-    aiPrompt: 'Explícame cómo configurar los umbrales de gobernanza y la seguridad on-premise de forma sencilla.',
   },
   summary: {
     title: 'Resumen ejecutivo del proyecto seleccionado',
@@ -88,7 +84,6 @@ export const VIEW_GUIDES = {
     },
     tip: 'Puedes fijar tus proyectos frecuentes pulsando la estrella ☆ junto al nombre en la barra lateral.',
     terms: ['Puerta de Revisión (Gate)', 'Separación de Funciones (SoD)'],
-    aiPrompt: 'Hazme un diagnóstico claro de este proyecto y dime exactamente qué falta para superar su próximo Gate.',
   },
   m2: {
     title: 'Módulo 2 · Acordar qué entra y qué queda fuera',
@@ -100,7 +95,6 @@ export const VIEW_GUIDES = {
     },
     tip: 'El detector automático te avisa en vivo si escribes un término ambiguo sin número asociado (ej. "rápido" → "< 500 ms").',
     terms: ['Acta de Proyecto (Charter)', 'MoSCoW', 'Matriz RTM (Trazabilidad)'],
-    aiPrompt: 'Revisa el estado del Módulo 2 de este proyecto y ayúdame a mejorar cualquier requisito ambiguo o faltante.',
   },
   timeline: {
     title: 'Módulo 3 · Cronograma visual (Gantt) e Hitos',
@@ -112,7 +106,6 @@ export const VIEW_GUIDES = {
     },
     tip: 'Si una tarea nueva desborda tu capacidad semanal, el sistema te avisará para que elijas otra semana disponible.',
     terms: ['Feature Freeze', 'Puerta de Revisión (Gate)'],
-    aiPrompt: 'Revisa las fechas y el progreso del cronograma de este proyecto y dime si hay riesgos de retraso.',
   },
   costs: {
     title: 'Módulo 3 · Costes internos, Riesgos y Planes',
@@ -124,7 +117,6 @@ export const VIEW_GUIDES = {
     },
     tip: 'Usa el botón de precargar riesgos recurrentes para no empezar tu matriz de riesgos desde cero.',
     terms: ['Puerta de Revisión (Gate)'],
-    aiPrompt: 'Ayúdame a identificar los principales riesgos y qué planes debo completar en este Módulo 3.',
   },
   board: {
     title: 'Módulo 4 · Tablero Kanban del día a día',
@@ -136,7 +128,6 @@ export const VIEW_GUIDES = {
     },
     tip: 'Si una columna alcanzó su límite WIP, termina primero una tarea antes de mover otra.',
     terms: ['Límite WIP (Kanban)', 'Matriz RTM (Trazabilidad)'],
-    aiPrompt: 'Analiza el tablero actual de este proyecto y dime qué tareas convendría priorizar o desbloquear primero.',
   },
   backlog: {
     title: 'Módulo 4 · Planificación de Sprints (Scrum)',
@@ -148,7 +139,6 @@ export const VIEW_GUIDES = {
     },
     tip: 'Haz clic en cualquier tarea del backlog para abrir su panel lateral y asignarla a un Sprint.',
     terms: ['Feature Freeze', 'Límite WIP (Kanban)'],
-    aiPrompt: 'Sugiere cómo organizar el siguiente Sprint de este proyecto con las tareas pendientes.',
   },
   list: {
     title: 'Lista de tareas con filtros y acciones en lote',
@@ -160,7 +150,6 @@ export const VIEW_GUIDES = {
     },
     tip: 'Guarda combinaciones de filtros con "Guardar vista" para reutilizarlas siempre que vuelvas.',
     terms: ['Límite WIP (Kanban)'],
-    aiPrompt: '¿Cómo puedo filtrar y actualizar varias tareas rápidamente en esta vista?',
   },
   changes: {
     title: 'Módulo 4 · Escudo formal de Control de Cambios',
@@ -172,7 +161,6 @@ export const VIEW_GUIDES = {
     },
     tip: 'El asistente de intercambio te propone automáticamente requisitos que liberan suficientes horas.',
     terms: ['Escudo de Control de Cambios', 'MoSCoW', 'Matriz RTM (Trazabilidad)'],
-    aiPrompt: 'Explícame paso a paso cómo gestionar una solicitud de cambio aquí sin retrasar la entrega.',
   },
   uat: {
     title: 'Módulo 5 · Pruebas reales con usuarios (UAT en 6 pasos)',
@@ -184,7 +172,6 @@ export const VIEW_GUIDES = {
     },
     tip: 'Puedes descargar la Plantilla Excel (.csv) y el Acta Word (.doc) desde los botones superiores.',
     terms: ['Pruebas UAT y Sign-Off', 'Separación de Funciones (SoD)'],
-    aiPrompt: 'Revisa los 6 pasos de UAT de este proyecto y dime exactamente qué falta para poder firmar el Sign-Off.',
   },
   releases: {
     title: 'Módulo 5 · Lanzamiento, Certificación SHA-256, Handoff y Adopción',
@@ -196,7 +183,6 @@ export const VIEW_GUIDES = {
     },
     tip: 'El calculador SHA-256 funciona en tu navegador sin subir tu código fuente al servidor.',
     terms: ['Hash SHA-256', 'Handoff Técnico', 'Métricas DORA'],
-    aiPrompt: 'Guíame en orden sencillo por lo que falta completar en esta pantalla para cerrar el proyecto.',
   },
   automations: {
     title: 'Motor de Automatizaciones No-Code (CUANDO → SI → ENTONCES)',
@@ -208,7 +194,6 @@ export const VIEW_GUIDES = {
     },
     tip: 'Cada vez que mueves una tarea en el Tablero Kanban, las reglas activas se evalúan al instante.',
     terms: ['Puerta de Revisión (Gate)'],
-    aiPrompt: 'Sugiere qué reglas de automatización convendría activar para este equipo.',
   },
   analytics: {
     title: 'Analítica Predictiva · Valor Ganado (EVM) y Burndown',
@@ -220,7 +205,6 @@ export const VIEW_GUIDES = {
     },
     tip: 'Un CPI o SPI ≥ 1.00 indica que el proyecto va igual o mejor que el plan aprobado.',
     terms: ['Puerta de Revisión (Gate)'],
-    aiPrompt: 'Interpreta en lenguaje sencillo las métricas EVM (CPI/SPI) de este proyecto.',
   },
   calendar: {
     title: 'Vista Calendario Mensual de Entregas e Hitos',
@@ -232,11 +216,10 @@ export const VIEW_GUIDES = {
     },
     tip: 'Las tareas marcadas con 🔥 forman parte de la Ruta Crítica (0 días de holgura).',
     terms: ['Feature Freeze', 'Puerta de Revisión (Gate)'],
-    aiPrompt: 'Resume las entregas clave de este mes en el proyecto activo.',
   },
 };
 
-export function renderContextualHelpBanner(viewKey, onAskAi) {
+export function renderContextualHelpBanner(viewKey) {
   const host = document.getElementById('contextual-help-banner');
   if (!host) return;
 
@@ -276,7 +259,7 @@ export function renderContextualHelpBanner(viewKey, onAskAi) {
         </div>
       </div>
       <div class="help-guide-actions">
-        <button type="button" class="btn btn-primary btn-sm" id="btn-help-ask-ai">✨ Preguntar al Agente IA</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-help-tour">📖 Tour y Glosario</button>
         <button type="button" class="btn btn-outline btn-sm" id="btn-help-hide" title="Puedes volver a activar el Modo Guía desde la barra superior">Ocultar guía</button>
       </div>
     </div>
@@ -300,14 +283,14 @@ export function renderContextualHelpBanner(viewKey, onAskAi) {
     });
   });
 
-  host.querySelector('#btn-help-ask-ai')?.addEventListener('click', () => {
-    if (typeof onAskAi === 'function') onAskAi(guide.aiPrompt);
+  host.querySelector('#btn-help-tour')?.addEventListener('click', () => {
+    openHelpCenterModal('tour');
   });
 
   host.querySelector('#btn-help-hide')?.addEventListener('click', () => {
     setGuideModeEnabled(false);
     syncGuideToggleButton();
-    renderContextualHelpBanner(viewKey, onAskAi);
+    renderContextualHelpBanner(viewKey);
   });
 }
 

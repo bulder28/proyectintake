@@ -35,7 +35,6 @@
       <span id="last-updated-pill" class="freshness-pill hidden" title="Marca de última sincronización con el servidor">Actualizado: —</span>
 
       <button class="btn-guide-top active" id="btn-toggle-guide" type="button" aria-pressed="true" title="Mostrar u ocultar las explicaciones guiadas en cada pantalla">💡 Guía: ON</button>
-      <button class="btn-ai-top" id="btn-open-ai" type="button" aria-label="Abrir Agente IA Copiloto" title="Abrir Agente IA real con acceso en vivo al proyecto">✨ Agente IA</button>
 
       <button class="btn-fs-top" id="btn-toggle-fullscreen" type="button" aria-label="Alternar pantalla completa" title="Alternar pantalla completa (Esc para salir)">⛶ Pantalla completa</button>
       <button class="icon-btn topbar-icon-light" id="btn-help-center" type="button" aria-label="Abrir tour rápido y glosario" title="Tour rápido en 5 pasos y Glosario">❓</button>
@@ -261,29 +260,6 @@
       </div>
     </div>
   </div>
-
-  <!-- Panel Lateral Conversacional: Agente IA Real (Gemini / OpenAI / Ollama Local) -->
-  <aside id="ai-panel" class="ai-panel hidden" role="dialog" aria-label="Copiloto Agente IA ProyectIntake">
-    <div class="ai-panel-header">
-      <div>
-        <div class="flex" style="gap:8px;align-items:center;">
-          <strong style="font-size:14px;">✨ Copiloto Agente IA</strong>
-          <span id="ai-status-pill" class="badge badge-amber">Comprobando...</span>
-        </div>
-        <div class="muted" style="font-size:11.5px;margin-top:2px;">Inteligencia real con lectura en vivo de tu pantalla, rol y proyecto</div>
-      </div>
-      <div class="flex" style="gap:4px;">
-        <button class="icon-btn" id="ai-panel-clear" type="button" title="Nueva conversación">🗑️</button>
-        <button class="icon-btn" id="ai-panel-close" type="button" aria-label="Cerrar panel IA" title="Cerrar (Esc)">✕</button>
-      </div>
-    </div>
-    <div id="ai-quick-prompts" class="ai-quick-prompts"></div>
-    <div id="ai-chat-messages" class="ai-chat-messages"></div>
-    <form id="ai-chat-form" class="ai-chat-form">
-      <input id="ai-chat-input" type="text" placeholder="Pregunta en lenguaje normal (ej. ¿Qué me falta aquí?)..." autocomplete="off" />
-      <button type="submit" class="btn btn-primary btn-sm">Enviar</button>
-    </form>
-  </aside>
 
   <!-- Bloque 2: Paleta de Comandos Ejecutable estilo Linear (Ctrl+K) -->
   <div id="cmd-palette-backdrop" class="cmd-palette-backdrop hidden">
