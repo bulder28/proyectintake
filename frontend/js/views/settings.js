@@ -3,12 +3,14 @@ import { escapeHtml, showToast, state } from '../app.js';
 
 export async function renderSettingsView(root) {
   const canEdit = ['PMO_EXECUTIVE', 'INTERNAL_DEVELOPER'].includes(state.currentUser?.role);
-  const [cfg, outbox, audit, posture] = await Promise.all([
+  const [cfg, outbox, audit, posture, aiStatus] = await Promise.all([
     apiFetch('/api/config'),
     apiFetch('/api/integrations/outbox'),
     apiFetch('/api/audit-logs'),
     canEdit ? apiFetch('/api/security/posture').catch(() => null) : Promise.resolve(null),
+    apiFetch('/api/ai/status').catch(() => ({ configured: false, provider: 'gemini', model: 'gemini-2.5-flash' })),
   ]);
+  const aiCfg = cfg.ai_agent_settings?.value || {};
   const integ = cfg.integrations_settings?.value || {};
   const listMap = integ.trello_list_map || {
     BACKLOG: 'list_backlog',
@@ -26,6 +28,45 @@ export async function renderSettingsView(root) {
     `<span class="badge ${ok ? 'badge-green' : 'badge-amber'}">${ok ? '✓ ' + yesText : '⚠ ' + noText}</span>`;
 
   root.innerHTML = `
+    <!-- Agente IA Real (Gemini / OpenAI / Ollama Local On-Premise) -->
+    <div class="card mb-16">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">✨ Agente IA Real (Copiloto con Tool-Calling sobre el Proyecto)</h2>
+          <p class="card-sub">Conecta un modelo real (Google Gemini, OpenAI/Groq o Ollama 100% local en tu VM) para guiar a cualquier usuario sin tecnicismos</p>
+        </div>
+        <span class="badge ${aiStatus.configured ? 'badge-green' : 'badge-amber'}">${aiStatus.configured ? `✓ Conectado (${escapeHtml(aiStatus.provider.toUpperCase())} · ${escapeHtml(aiStatus.model)})` : '⚠ Pendiente de configurar'}</span>
+      </div>
+      <form id="ai-cfg-form">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Proveedor LLM Real</label>
+            <select name="provider" id="ai-provider-select">
+              <option value="gemini" ${(aiCfg.provider || aiStatus.provider) === 'gemini' ? 'selected' : ''}>Google Gemini (gemini-2.5-flash — capa gratuita)</option>
+              <option value="openai" ${(aiCfg.provider || aiStatus.provider) === 'openai' ? 'selected' : ''}>OpenAI / Compatible (OpenAI, Groq, OpenRouter)</option>
+              <option value="ollama" ${(aiCfg.provider || aiStatus.provider) === 'ollama' ? 'selected' : ''}>Ollama Local (100% Privado en tu PC o VM)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Modelo</label>
+            <input type="text" name="model" id="ai-model-input" value="${escapeHtml(aiCfg.model || aiStatus.model || 'gemini-2.5-flash')}" placeholder="gemini-2.5-flash / gpt-4o-mini / qwen2.5:7b" />
+          </div>
+          <div class="form-group">
+            <label>API Key ${aiCfg.has_api_key ? '(guardada: ' + escapeHtml(aiCfg.api_key || '••••') + ' — déjala vacía para mantenerla)' : '(no requerida para Ollama local)'}</label>
+            <input type="password" name="api_key" autocomplete="off" placeholder="${aiCfg.has_api_key ? '•••••••• (dejar en blanco para conservar)' : 'AIzaSy... o sk-...'}" />
+          </div>
+          <div class="form-group">
+            <label>Base URL (opcional — útil para Ollama o Groq/OpenRouter)</label>
+            <input type="url" name="base_url" id="ai-baseurl-input" value="${escapeHtml(aiCfg.base_url || '')}" placeholder="https://generativelanguage.googleapis.com/v1beta o http://127.0.0.1:11434/v1" />
+          </div>
+        </div>
+        <div class="flex" style="gap:8px;margin-top:6px;">
+          <button type="submit" class="btn btn-primary btn-sm" ${!canEdit ? 'disabled' : ''}>Guardar Configuración IA</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-test-ai" ${!canEdit ? 'disabled' : ''}>⚡ Probar Conexión Real</button>
+        </div>
+      </form>
+    </div>
+
     <!-- Postura de Seguridad On-Premise & Rotación de Contraseña -->
     <div class="grid grid-2 mb-16">
       <div class="card">
@@ -265,6 +306,57 @@ export async function renderSettingsView(root) {
       </div>
     </div>
   `;
+
+  root.querySelector('#ai-provider-select')?.addEventListener('change', (e) => {
+    const p = e.target.value;
+    const mEl = root.querySelector('#ai-model-input');
+    const uEl = root.querySelector('#ai-baseurl-input');
+    if (p === 'gemini') {
+      if (mEl) mEl.value = 'gemini-2.5-flash';
+      if (uEl) uEl.value = '';
+    } else if (p === 'openai') {
+      if (mEl) mEl.value = 'gpt-4o-mini';
+      if (uEl) uEl.value = 'https://api.openai.com/v1';
+    } else if (p === 'ollama') {
+      if (mEl) mEl.value = 'qwen2.5:7b';
+      if (uEl) uEl.value = 'http://127.0.0.1:11434/v1';
+    }
+  });
+
+  root.querySelector('#ai-cfg-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      await apiFetch('/api/config', {
+        method: 'PUT',
+        body: {
+          updates: {
+            ai_agent_settings: {
+              enabled: true,
+              provider: String(fd.get('provider') || 'gemini'),
+              model: String(fd.get('model') || '').trim(),
+              api_key: String(fd.get('api_key') || '').trim(),
+              base_url: String(fd.get('base_url') || '').trim(),
+            },
+          },
+        },
+      });
+      showToast('Configuración del Agente IA guardada', 'success');
+      renderSettingsView(root);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  root.querySelector('#btn-test-ai')?.addEventListener('click', async () => {
+    try {
+      showToast('Probando conexión real con el modelo IA...', 'info');
+      const res = await apiFetch('/api/ai/test-connection', { method: 'POST' });
+      showToast(`✅ Conexión OK (${res.provider}/${res.model}): ${res.sample_reply.slice(0, 120)}`, 'success');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
 
   root.querySelector('#pwd-rotate-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();

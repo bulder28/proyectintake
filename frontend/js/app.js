@@ -1,5 +1,7 @@
 import { apiFetch, clearAccessToken, getAccessToken, getActiveUserId, setAccessToken, setActiveUserId } from './api.js';
 import { closeDrawer, openTaskDrawer } from './drawer.js';
+import { isGuideModeEnabled, openHelpCenterModal, renderContextualHelpBanner, setGuideModeEnabled, syncGuideToggleButton } from './help_guide.js';
+import { openAiPanel, setupAiPanel } from './ai_chat.js';
 import { renderDashboard } from './views/dashboard.js';
 import { renderIntakeView } from './views/intake.js';
 import { renderCapacityView } from './views/capacity.js';
@@ -317,6 +319,7 @@ export async function renderCurrentView() {
   actionsEl.innerHTML = '';
 
   const isGlobal = GLOBAL_VIEWS.has(state.activeView);
+  renderContextualHelpBanner(state.activeView, (prompt) => openAiPanel(prompt));
 
   try {
     if (isGlobal) {
@@ -405,7 +408,7 @@ export async function renderCurrentView() {
 }
 
 // ==================== MODAL UNIVERSAL "+ CREAR" ESTILO JIRA ====================
-export function openGlobalCreateModal(defaultType = 'task') {
+export function openGlobalCreateModal(defaultType = 'task', intakeDraft = null) {
   const today = new Date().toISOString().slice(0, 10);
   const nextWeek = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10);
   const activeProj = state.projects.find((p) => p.id === state.activeProjectId);
@@ -520,9 +523,11 @@ export function openGlobalCreateModal(defaultType = 'task') {
               </select>
             </div>
             <div class="form-group"><label>Deptos afectados</label><input type="number" min="1" name="affected_departments_count" value="1" /></div>
-            <div class="form-group full"><label>Título de la iniciativa *</label><input type="text" name="title" required /></div>
-            <div class="form-group full"><label>Problema operativo *</label><textarea name="problem_description" required></textarea></div>
-            <div class="form-group"><label>Ahorro de tiempo *</label><input type="text" name="business_case_time_saved" required placeholder="Ej. 10h/semana" /></div>
+            <div class="form-group full"><label>Título de la iniciativa *</label><input type="text" name="title" required value="${escapeHtml(intakeDraft?.title || '')}" /></div>
+            <div class="form-group full"><label>Problema operativo *</label><textarea name="problem_description" required>${escapeHtml(intakeDraft?.problem_description || '')}</textarea></div>
+            <div class="form-group"><label>Ahorro de tiempo *</label><input type="text" name="business_case_time_saved" required placeholder="Ej. 10h/semana" value="${escapeHtml(intakeDraft?.business_case_time_saved || '')}" /></div>
+            <div class="form-group"><label>Valor añadido</label><input type="text" name="business_case_value_added" placeholder="Ej. Menos errores y visibilidad" value="${escapeHtml(intakeDraft?.business_case_value_added || '')}" /></div>
+            <div class="form-group"><label>Mitigación de riesgos</label><input type="text" name="business_case_risk_mitigation" placeholder="Ej. Evita duplicidades" value="${escapeHtml(intakeDraft?.business_case_risk_mitigation || '')}" /></div>
             <div class="form-group"><label>Usuarios UAT (coma) *</label><input type="text" name="expected_end_users" required placeholder="Laura, Pedro" /></div>
           </div>
           <button type="submit" class="btn btn-primary mt-8">Crear Borrador en Módulo 1</button>
@@ -538,6 +543,8 @@ export function openGlobalCreateModal(defaultType = 'task') {
               title: fd.get('title'),
               problem_description: fd.get('problem_description'),
               business_case_time_saved: fd.get('business_case_time_saved'),
+              business_case_value_added: fd.get('business_case_value_added') || '',
+              business_case_risk_mitigation: fd.get('business_case_risk_mitigation') || '',
               expected_end_users: String(fd.get('expected_end_users') || '').split(',').map((x) => x.trim()).filter(Boolean),
               affected_departments_count: Number(fd.get('affected_departments_count') || 1),
             },
@@ -677,6 +684,14 @@ async function bootstrap() {
   });
 
   setupGlobalSearch();
+  setupAiPanel();
+  syncGuideToggleButton();
+  document.getElementById('btn-toggle-guide')?.addEventListener('click', () => {
+    setGuideModeEnabled(!isGuideModeEnabled());
+    syncGuideToggleButton();
+    renderContextualHelpBanner(state.activeView, (prompt) => openAiPanel(prompt));
+  });
+  document.getElementById('btn-help-center')?.addEventListener('click', () => openHelpCenterModal('tour'));
 
   const secMode = await apiFetch('/api/security/mode').catch(() => ({
     app_env: 'demo',

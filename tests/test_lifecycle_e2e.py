@@ -1241,6 +1241,103 @@ def test_production_hardening_auth_headers_and_posture(test_env, monkeypatch):
     )
 
 
+def test_ai_agent_real_tool_calling_and_config_masking(test_env, monkeypatch):
+    """Verifica el Agente IA real: sin clave devuelve 503 honesto, enmascara API key por rol y ejecuta el bucle real de tool-calling sobre la BD."""
+    import httpx
+
+    c = test_env["client"]
+    dev_h = test_env["dev_hdr"]
+    dept_h = test_env["dept_hdr"]
+
+    # 1. Sin proveedor configurado -> configured=False y /api/ai/chat devuelve 503 (no finge un bot)
+    for var in ("AI_PROVIDER", "GEMINI_API_KEY", "OPENAI_API_KEY", "AI_API_KEY", "OLLAMA_BASE_URL"):
+        monkeypatch.delenv(var, raising=False)
+
+    r_st = c.get("/api/ai/status", headers=dept_h)
+    assert r_st.status_code == 200
+    assert r_st.json()["configured"] is False
+
+    r_unconf = c.post("/api/ai/chat", headers=dept_h, json={"message": "¿Qué hago aquí?", "active_view": "dashboard"})
+    assert r_unconf.status_code == 503
+
+    # 2. Guardar clave Gemini -> se enmascara para Dev y queda oculta para Departamento
+    r_cfg = c.put(
+        "/api/config",
+        headers=dev_h,
+        json={
+            "updates": {
+                "ai_agent_settings": {
+                    "enabled": True,
+                    "provider": "gemini",
+                    "model": "gemini-2.5-flash",
+                    "api_key": "AIzaSyTestSecretKey9876",
+                    "base_url": "",
+                }
+            }
+        },
+    )
+    assert r_cfg.status_code == 200
+    assert c.get("/api/config", headers=dev_h).json()["ai_agent_settings"]["value"]["api_key"] == "••••9876"
+    assert c.get("/api/config", headers=dept_h).json()["ai_agent_settings"]["value"]["api_key"] == ""
+    assert c.get("/api/ai/status", headers=dept_h).json()["configured"] is True
+
+    # 3. Simular 2 turnos de Gemini REST API (1º devuelve functionCall, 2º devuelve respuesta final)
+    call_count = {"n": 0}
+
+    class FakeResp:
+        def __init__(self, payload):
+            self.status_code = 200
+            self._payload = payload
+            self.text = ""
+
+        def json(self):
+            return self._payload
+
+    orig_post = httpx.Client.post
+
+    def fake_post(self, url, **kwargs):
+        if "generativelanguage.googleapis.com" not in str(url):
+            return orig_post(self, url, **kwargs)
+        call_count["n"] += 1
+        if call_count["n"] == 1:
+            return FakeResp({
+                "candidates": [{
+                    "content": {
+                        "parts": [
+                            {"functionCall": {"name": "get_project_diagnostics", "args": {"project_id": 1}}},
+                            {"functionCall": {"name": "suggest_navigation", "args": {"view": "uat", "label": "Ir a Pruebas UAT →", "project_id": 1}}},
+                        ]
+                    }
+                }]
+            })
+        # Verificar que en la segunda llamada se envió el resultado real de la BD en functionResponse
+        sent_contents = kwargs["json"]["contents"]
+        assert any("functionResponse" in p for p in sent_contents[-1]["parts"])
+        return FakeResp({
+            "candidates": [{
+                "content": {
+                    "parts": [{"text": "El proyecto PRJ-2026-0001 está en ejecución. Te dejo un botón para revisar las pruebas UAT."}]
+                }
+            }]
+        })
+
+    monkeypatch.setattr(httpx.Client, "post", fake_post)
+
+    r_chat = c.post(
+        "/api/ai/chat",
+        headers=dept_h,
+        json={"message": "¿Qué le falta a este proyecto?", "active_view": "summary", "active_project_id": 1},
+    )
+    assert r_chat.status_code == 200
+    body = r_chat.json()
+    assert body["provider"] == "gemini"
+    assert "get_project_diagnostics" in body["tools_used"]
+    assert "suggest_navigation" in body["tools_used"]
+    assert body["suggested_actions"][0]["view"] == "uat"
+    assert "PRJ-2026-0001" in body["reply"]
+
+
+
 
 
 

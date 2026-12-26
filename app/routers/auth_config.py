@@ -259,12 +259,19 @@ def get_consolidated_capacity(user: User = Depends(get_current_user), db: Sessio
 @router.get("/config")
 def get_system_config(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     rows = db.scalars(select(SystemConfig).order_by(SystemConfig.key)).all()
+    is_privileged = user.role in ("PMO_EXECUTIVE", "INTERNAL_DEVELOPER")
     result = {}
     for r in rows:
         try:
             val = json.loads(r.value_json)
         except json.JSONDecodeError:
             val = r.value_json
+        if r.key == "ai_agent_settings" and isinstance(val, dict):
+            safe_val = dict(val)
+            raw_key = str(safe_val.get("api_key") or "")
+            safe_val["has_api_key"] = bool(raw_key)
+            safe_val["api_key"] = ("••••" + raw_key[-4:]) if (raw_key and is_privileged) else ""
+            val = safe_val
         result[r.key] = {"value": val, "description": r.description, "updated_at": r.updated_at.isoformat()}
     return result
 
@@ -277,7 +284,17 @@ def update_system_config(
 ):
     require_roles(user, ["PMO_EXECUTIVE", "INTERNAL_DEVELOPER"], "modificar umbrales y configuración del sistema")
     for key, val in payload.updates.items():
-        set_config_value(db, key, val)
+        if key == "ai_agent_settings" and isinstance(val, dict):
+            existing = get_config_value(db, "ai_agent_settings", {}) or {}
+            merged = dict(val)
+            incoming_key = str(merged.get("api_key") or "").strip()
+            # Preservar clave existente si el campo viene vacío o enmascarado (••••xxxx)
+            if not incoming_key or incoming_key.startswith("••••"):
+                merged["api_key"] = existing.get("api_key", "")
+            merged.pop("has_api_key", None)
+            set_config_value(db, key, merged)
+        else:
+            set_config_value(db, key, val)
     db.commit()
     return {"status": "ok", "updated_keys": list(payload.updates.keys())}
 

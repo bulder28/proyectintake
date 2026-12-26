@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.database import Base, SessionLocal, engine, ensure_sqlite_migrations
 from app.routers import (
+    ai_assistant,
     auth_config,
     integrations_sync,
     module1_intake,
@@ -75,6 +76,7 @@ async def security_headers_middleware(request: Request, call_next):
     return response
 
 app.include_router(auth_config.router)
+app.include_router(ai_assistant.router)
 app.include_router(integrations_sync.router)
 app.include_router(module1_intake.router)
 app.include_router(module2_scope.router)
