@@ -363,7 +363,7 @@ function renderIntakeCard(i) {
             : ''
         }
         ${
-          i.status === 'SECOND_REVIEW' && role === 'INTERNAL_DEVELOPER'
+          i.status === 'SECOND_REVIEW' && ['INTERNAL_DEVELOPER', 'PMO_EXECUTIVE'].includes(role)
             ? `<button class="btn btn-primary btn-sm btn-second-review" data-id="${i.id}">Ejecutar 2ª Revisión (Técnica y Capacidad)</button>`
             : ''
         }

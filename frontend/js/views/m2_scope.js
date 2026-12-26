@@ -11,7 +11,7 @@ export async function renderM2Scope(container, overview, reloadAll) {
 
   const role = state.currentUser?.role;
   const canEditCharter = ['INTERNAL_DEVELOPER', 'PMO_EXECUTIVE'].includes(role);
-  const canConfirmCharter = role === 'DEPARTMENT_REQUESTER';
+  const canConfirmCharter = ['DEPARTMENT_REQUESTER', 'PMO_EXECUTIVE'].includes(role);
 
   // Clasificación para cuadrante Impacto vs Esfuerzo
   const quickWins = reqs.filter((r) => r.impact_score >= 4 && r.effort_score <= 2);
@@ -171,7 +171,7 @@ export async function renderM2Scope(container, overview, reloadAll) {
           <p class="card-sub">Vínculo de extremo a extremo: Necesidad de Negocio → Requisito → SDD → Tareas WBS → Pruebas UAT → Cambios</p>
         </div>
         ${
-          role === 'INTERNAL_DEVELOPER'
+          ['INTERNAL_DEVELOPER', 'PMO_EXECUTIVE'].includes(role)
             ? '<button class="btn btn-ghost btn-sm" id="btn-add-sdd">+ Registrar Artefacto SDD</button>'
             : ''
         }

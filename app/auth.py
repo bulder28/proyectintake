@@ -145,6 +145,10 @@ def get_current_user(
 
 
 def require_roles(user: User, allowed_roles: Iterable[str], action_desc: str = "esta acción") -> None:
+    # PMO_EXECUTIVE actúa como Administrador Global (puede desbloquear cualquier puerta operativa).
+    # Los roles INTERNAL_DEVELOPER y DEPARTMENT_REQUESTER mantienen estrictamente su Separación de Funciones (SoD).
+    if user.role == "PMO_EXECUTIVE":
+        return
     if user.role not in set(allowed_roles):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

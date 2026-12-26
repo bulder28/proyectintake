@@ -50,7 +50,7 @@ export async function renderTimelineView(root, overview, actionsEl, reload) {
     <button class="btn btn-outline btn-sm" id="tl-btn-deps" ${!isDevOrPmo || allTasks.length < 2 ? 'disabled' : ''}>🔗 Dependencias (${deps.length})</button>
     <button class="btn btn-outline btn-sm" id="tl-btn-meth" ${!isDevOrPmo ? 'disabled' : ''}>⚙️ Cadencia</button>
     <button class="btn btn-outline btn-sm" id="tl-btn-ms" ${!isDevOrPmo ? 'disabled' : ''}>◆ Hito Gate</button>
-    <button class="btn btn-primary btn-sm" id="tl-btn-task" ${role !== 'INTERNAL_DEVELOPER' ? 'disabled' : ''}>+ Tarea EDT</button>
+    <button class="btn btn-primary btn-sm" id="tl-btn-task" ${!isDevOrPmo ? 'disabled' : ''}>+ Tarea EDT</button>
   `;
 
   // Ventana temporal del cronograma (incluye fechas simuladas si hay What-If activo)

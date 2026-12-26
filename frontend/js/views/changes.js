@@ -60,9 +60,9 @@ export async function renderChangesView(root, overview, actionsEl, reload) {
                     </td>
                     <td><span class="badge ${cr.status.startsWith('APPROVED') ? 'badge-green' : cr.status === 'REJECTED' ? 'badge-red' : 'badge-amber'}">${cr.status}</span></td>
                     <td>
-                      ${cr.status === 'SUBMITTED' && role === 'INTERNAL_DEVELOPER' ? `<button class="btn btn-primary btn-sm btn-cr-analyze" data-id="${cr.id}">Analizar Impacto</button>` : ''}
+                      ${cr.status === 'SUBMITTED' && ['INTERNAL_DEVELOPER', 'PMO_EXECUTIVE'].includes(role) ? `<button class="btn btn-primary btn-sm btn-cr-analyze" data-id="${cr.id}">Analizar Impacto</button>` : ''}
                       ${cr.status === 'PENDING_APPROVAL' && ['DEPARTMENT_REQUESTER', 'PMO_EXECUTIVE'].includes(role) ? `<button class="btn btn-success btn-sm btn-cr-decide" data-id="${cr.id}">Decidir</button>` : ''}
-                      ${cr.status.startsWith('APPROVED') && role === 'INTERNAL_DEVELOPER' ? `<button class="btn btn-outline btn-sm btn-cr-task" data-id="${cr.id}" data-code="${cr.cr_code}">+ Crear Tarea</button>` : ''}
+                      ${cr.status.startsWith('APPROVED') && ['INTERNAL_DEVELOPER', 'PMO_EXECUTIVE'].includes(role) ? `<button class="btn btn-outline btn-sm btn-cr-task" data-id="${cr.id}" data-code="${cr.cr_code}">+ Crear Tarea</button>` : ''}
                     </td>
                   </tr>`
                     )

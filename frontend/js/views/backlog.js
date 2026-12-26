@@ -14,7 +14,7 @@ const SCRUM_EVENTS = {
 
 export async function renderBacklogView(root, overview, actionsEl, reload) {
   const exec = await apiFetch(`/api/projects/${overview.id}/execution`);
-  const isDev = state.currentUser?.role === 'INTERNAL_DEVELOPER';
+  const isDev = ['INTERNAL_DEVELOPER', 'PMO_EXECUTIVE'].includes(state.currentUser?.role);
   const today = new Date().toISOString().slice(0, 10);
 
   actionsEl.innerHTML = `

@@ -250,8 +250,8 @@ export async function renderUatView(root, overview, actionsEl, reload) {
                         <div class="muted">Reportó: ${escapeHtml(d.reported_by_name)} · Real: ${escapeHtml(d.actual_behavior)}</div>
                       </div>
                       <div class="flex">
-                        ${d.status !== 'VERIFIED_CLOSED' && role === 'INTERNAL_DEVELOPER' ? `<button class="btn btn-outline btn-sm btn-def-upd" data-id="${d.id}" data-st="READY_FOR_RETEST">Corregido</button>` : ''}
-                        ${d.status === 'READY_FOR_RETEST' && role === 'DEPARTMENT_REQUESTER' ? `<button class="btn btn-success btn-sm btn-def-upd" data-id="${d.id}" data-st="VERIFIED_CLOSED">✓ Revalidar y Cerrar</button>` : ''}
+                        ${d.status !== 'VERIFIED_CLOSED' && ['INTERNAL_DEVELOPER', 'PMO_EXECUTIVE'].includes(role) ? `<button class="btn btn-outline btn-sm btn-def-upd" data-id="${d.id}" data-st="READY_FOR_RETEST">Corregido</button>` : ''}
+                        ${d.status === 'READY_FOR_RETEST' && ['DEPARTMENT_REQUESTER', 'PMO_EXECUTIVE'].includes(role) ? `<button class="btn btn-success btn-sm btn-def-upd" data-id="${d.id}" data-st="VERIFIED_CLOSED">✓ Revalidar y Cerrar</button>` : ''}
                       </div>
                     </div>`
                   )
@@ -301,7 +301,7 @@ export async function renderUatView(root, overview, actionsEl, reload) {
                   <strong>🔒 Pendiente de Sign-Off del Departamento Solicitante.</strong>
                   Al emitirlo se desbloquea el paso a producción (Módulo 5B) y queda incluido en el Acta Word/Excel exportable.
                 </div>
-                <button class="btn btn-success" id="uat-btn-signoff" ${role !== 'DEPARTMENT_REQUESTER' ? 'disabled title="Solo el Departamento Solicitante puede firmar el Sign-Off (SoD)"' : ''}>
+                <button class="btn btn-success" id="uat-btn-signoff" ${!['DEPARTMENT_REQUESTER', 'PMO_EXECUTIVE'].includes(role) ? 'disabled title="Solo el Departamento Solicitante o Administrador puede firmar el Sign-Off"' : ''}>
                   ✍️ Formalizar Aprobación (Sign-Off UAT)
                 </button>`
           }

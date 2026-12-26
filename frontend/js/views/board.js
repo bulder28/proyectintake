@@ -43,7 +43,7 @@ function slaBadgeHtml(sla) {
 export async function renderBoardView(root, overview, actionsEl, reload) {
   const exec = await apiFetch(`/api/projects/${overview.id}/execution`);
   const canMove = ['INTERNAL_DEVELOPER', 'PMO_EXECUTIVE'].includes(state.currentUser?.role);
-  const isDev = state.currentUser?.role === 'INTERNAL_DEVELOPER';
+  const isDev = ['INTERNAL_DEVELOPER', 'PMO_EXECUTIVE'].includes(state.currentUser?.role);
   const wipLimits = exec.wip_limits || {};
 
   const allComponents = [...new Set(exec.tasks.map((t) => (t.component || '').trim()).filter(Boolean))].sort();
