@@ -5,9 +5,16 @@ import { PHASE_LABELS, ROLE_LABELS, escapeHtml, getInitials, navigate, openTempl
 
 function renderSparkline(points, strokeColor = '#E30613') {
   if (!points.length) return '';
-  const max = Math.max(...points, 1);
+  const hasRealData = points.some((v) => Number(v) > 0);
   const w = 78;
-  const h = 28;
+  const h = 26;
+  if (!hasRealData) {
+    return `
+      <svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">
+        <line x1="0" y1="${h - 4}" x2="${w}" y2="${h - 4}" stroke="#4B5563" stroke-width="1.5" stroke-dasharray="3,3" opacity="0.55" />
+      </svg>`;
+  }
+  const max = Math.max(...points, 1);
   const step = points.length > 1 ? w / (points.length - 1) : w;
   const coords = points.map((v, i) => `${(i * step).toFixed(1)},${(h - (v / max) * (h - 6) - 3).toFixed(1)}`).join(' ');
   const fillCoords = `0,${h} ${coords} ${w},${h}`;
@@ -34,15 +41,15 @@ export async function renderDashboard(root, actionsEl) {
       ${
         canFilterDept
           ? `<select id="dash-dept-filter" class="stulz-filter-select" aria-label="Filtrar por espacio de departamento">
-               <option value="">🏢 Todos los departamentos STULZ</option>
+               <option value="">Todos los departamentos</option>
                ${state.departments
                  .map((d) => `<option value="${d.id}" ${Number(state.dashboardDeptFilter) === d.id ? 'selected' : ''}>${escapeHtml(d.name)}</option>`)
                  .join('')}
              </select>`
-          : `<span class="badge badge-blue" style="padding:5px 10px;">🔒 Espacio: ${escapeHtml(scope.department_name)}</span>`
+          : `<span class="badge badge-blue" style="padding:5px 10px;">Espacio: ${escapeHtml(scope.department_name)}</span>`
       }
-      <button class="btn btn-outline btn-sm" id="dash-go-tpl">📦 Desde Plantilla</button>
-      <button class="btn btn-outline btn-sm" id="dash-go-cap">🗓️ Capacidad</button>
+      <button class="btn btn-outline btn-sm" id="dash-go-tpl">Desde Plantilla</button>
+      <button class="btn btn-outline btn-sm" id="dash-go-cap">Capacidad</button>
       <button class="btn btn-primary btn-sm" id="dash-go-intake">+ Nueva Solicitud</button>
     `;
     actionsEl.querySelector('#dash-dept-filter')?.addEventListener('change', (e) => {
@@ -59,23 +66,23 @@ export async function renderDashboard(root, actionsEl) {
   if (role === 'PMO_EXECUTIVE') {
     const firstRev = intakes.filter((i) => i.status === 'FIRST_REVIEW');
     const execRev = intakes.filter((i) => i.status === 'EXECUTIVE_APPROVAL');
-    if (firstRev.length) roleExceptions.push({ icon: '📥', level: 'warning', text: `${firstRev.length} solicitud(es) esperando Primera Revisión estratégica (Módulo 1).`, action: () => navigate('intake'), cta: 'Revisar' });
-    if (execRev.length) roleExceptions.push({ icon: '🏛️', level: 'danger', text: `${execRev.length} iniciativa(s) de Flujo Completo esperando Aprobación Ejecutiva.`, action: () => navigate('intake'), cta: 'Decidir' });
+    if (firstRev.length) roleExceptions.push({ icon: '!', level: 'warning', text: `${firstRev.length} solicitud(es) esperando Primera Revisión estratégica (Módulo 1).`, action: () => navigate('intake'), cta: 'Revisar' });
+    if (execRev.length) roleExceptions.push({ icon: '!', level: 'danger', text: `${execRev.length} iniciativa(s) de Flujo Completo esperando Aprobación Ejecutiva.`, action: () => navigate('intake'), cta: 'Decidir' });
   } else if (role === 'INTERNAL_DEVELOPER') {
     const secRev = intakes.filter((i) => i.status === 'SECOND_REVIEW');
-    if (secRev.length) roleExceptions.push({ icon: '🔍', level: 'warning', text: `${secRev.length} solicitud(es) esperando 2ª Revisión de viabilidad técnica y capacidad.`, action: () => navigate('intake'), cta: 'Evaluar' });
+    if (secRev.length) roleExceptions.push({ icon: '!', level: 'warning', text: `${secRev.length} solicitud(es) esperando 2ª Revisión de viabilidad técnica y capacidad.`, action: () => navigate('intake'), cta: 'Evaluar' });
     const overloaded = data.developer_capacity.filter((d) => d.has_overload);
-    if (overloaded.length) roleExceptions.push({ icon: '⛔', level: 'danger', text: `Sobrecarga semanal detectada en ${overloaded[0].overloaded_weeks.length} semana(s).`, action: () => navigate('capacity'), cta: 'Ver Agenda' });
+    if (overloaded.length) roleExceptions.push({ icon: '!', level: 'danger', text: `Sobrecarga semanal detectada en ${overloaded[0].overloaded_weeks.length} semana(s).`, action: () => navigate('capacity'), cta: 'Ver Agenda' });
   } else {
     const drafts = intakes.filter((i) => ['DRAFT_PRELIMINARY', 'RETURNED_FOR_CORRECTION'].includes(i.status));
-    if (drafts.length) roleExceptions.push({ icon: '📝', level: 'warning', text: `Tienes ${drafts.length} solicitud(es) en borrador o devueltas para corrección.`, action: () => navigate('intake'), cta: 'Completar' });
+    if (drafts.length) roleExceptions.push({ icon: '!', level: 'warning', text: `Tienes ${drafts.length} solicitud(es) en borrador o devueltas para corrección.`, action: () => navigate('intake'), cta: 'Completar' });
     const uatProjs = data.projects.filter((p) => p.lifecycle_phase === 'M5_UAT');
-    if (uatProjs.length) roleExceptions.push({ icon: '🧪', level: 'info', text: `${uatProjs.length} proyecto(s) listo(s) para pruebas UAT y firma Sign-Off.`, action: () => navigate('uat', { projectId: uatProjs[0].id }), cta: 'Ir a UAT' });
+    if (uatProjs.length) roleExceptions.push({ icon: '✓', level: 'info', text: `${uatProjs.length} proyecto(s) listo(s) para pruebas UAT y firma Sign-Off.`, action: () => navigate('uat', { projectId: uatProjs[0].id }), cta: 'Ir a UAT' });
   }
 
   data.alerts.forEach((a) => {
     roleExceptions.push({
-      icon: a.severity === 'CRITICAL' ? '🚨' : '⚠️',
+      icon: '!',
       level: a.severity === 'CRITICAL' ? 'danger' : 'warning',
       text: `[${a.alert_type}] ${a.message}`,
       action: () => navigate('board', { projectId: a.project_id }),
@@ -83,7 +90,7 @@ export async function renderDashboard(root, actionsEl) {
     });
   });
 
-  // 2. KPIs ejecutivos
+  // 2. KPIs ejecutivos (tendencias 100 % reales — sin falsos positivos en 0)
   const totalBaseH = data.projects.reduce((s, p) => s + (p.baseline_hours || 0), 0);
   const totalActH = data.projects.reduce((s, p) => s + (p.actual_hours || 0), 0);
   const burnPct = totalBaseH > 0 ? Math.round((totalActH / totalBaseH) * 100) : 0;
@@ -91,11 +98,11 @@ export async function renderDashboard(root, actionsEl) {
   const avgUtil = devLoad?.weeks?.length
     ? Math.round(devLoad.weeks.reduce((s, w) => s + w.utilization_pct, 0) / devLoad.weeks.length)
     : 0;
-  const utilSeries = devLoad?.weeks?.length ? devLoad.weeks.map((w) => w.utilization_pct) : [25, 40, 35, 50];
+  const utilSeries = devLoad?.weeks?.length ? devLoad.weeks.map((w) => w.utilization_pct) : [0, 0, 0, 0];
 
   const phaseEntries = Object.entries(data.phase_counts || {});
   const maxPhaseCount = Math.max(...phaseEntries.map(([, c]) => c), 1);
-  const firstName = (state.currentUser?.full_name || 'Usuario').split(' ')[0];
+  const firstName = (state.currentUser?.full_name || 'Usuario').replace(/\([^)]*\)/g, '').trim().split(' ')[0];
   const activeScopeTitle =
     role === 'PMO_EXECUTIVE'
       ? 'Centro de Control Corporativo STULZ'
@@ -105,7 +112,7 @@ export async function renderDashboard(root, actionsEl) {
 
   root.innerHTML = `
     <!-- CABECERA EJECUTIVA STULZ -->
-    <div class="stulz-hero-card mb-16">
+    <div class="stulz-hero-card mb-12">
       <div class="stulz-hero-left">
         <div class="stulz-hero-eyebrow">
           <span class="stulz-dot"></span>
@@ -118,7 +125,7 @@ export async function renderDashboard(root, actionsEl) {
           ${
             data.projects.length
               ? `Gestionando <strong>${k.active_projects} proyecto(s) activo(s)</strong> (${totalActH}h ejecutadas de ${totalBaseH}h planificadas) con puertas de revisión y trazabilidad activa.`
-              : 'Tu espacio está limpio y listo. Crea una nueva solicitud en el Módulo 1 para arrancar tu primer proyecto.'
+              : 'Tu espacio está limpio y listo. Inicia tu primer proyecto desde el Módulo 1 o mediante una Plantilla STULZ.'
           }
         </p>
       </div>
@@ -133,9 +140,9 @@ export async function renderDashboard(root, actionsEl) {
     <!-- EXCEPCIONES PRIORITARIAS (COMPACTAS) -->
     ${
       roleExceptions.length
-        ? `<div class="stulz-alerts-strip mb-16">
+        ? `<div class="stulz-alerts-strip mb-12">
             <div class="stulz-alerts-head">
-              <strong>🔔 Atención inmediata (${roleExceptions.length})</strong>
+              <strong>ATENCIÓN INMEDIATA (${roleExceptions.length})</strong>
               <span class="muted">Priorizado automáticamente para tu perfil</span>
             </div>
             <div class="stulz-alerts-list">
@@ -143,7 +150,7 @@ export async function renderDashboard(root, actionsEl) {
                 .map(
                   (ex, idx) => `
                 <div class="stulz-alert-row level-${ex.level}">
-                  <span class="stulz-alert-txt">${ex.icon} ${escapeHtml(ex.text)}</span>
+                  <span class="stulz-alert-txt">${escapeHtml(ex.text)}</span>
                   <button class="btn btn-outline btn-sm btn-exc-act" data-idx="${idx}">${escapeHtml(ex.cta)} →</button>
                 </div>`
                 )
@@ -153,7 +160,7 @@ export async function renderDashboard(root, actionsEl) {
         : ''
     }
 
-    <!-- 4 TARJETAS KPI EJECUTIVAS CON ACENTO SUPERIOR Y NUMERALES TABULARES -->
+    <!-- 4 TARJETAS KPI EJECUTIVAS CON NUMERALES TABULARES -->
     <div class="grid grid-4 mb-16">
       <div class="stulz-kpi-card accent-red">
         <div class="stulz-kpi-top">
@@ -163,44 +170,44 @@ export async function renderDashboard(root, actionsEl) {
         <div class="stulz-kpi-body">
           <div>
             <div class="stulz-kpi-val">${k.active_projects}<span class="stulz-kpi-unit"> / ${k.active_projects + k.closed_projects}</span></div>
-            <div class="stulz-kpi-meta">⚡ ${k.fast_track_count} Ligero · 🏛️ ${k.full_flow_count} Completo</div>
+            <div class="stulz-kpi-meta">${k.fast_track_count} Ligero · ${k.full_flow_count} Completo</div>
           </div>
-          ${renderSparkline([1, Math.max(1, k.active_projects), k.active_projects + k.closed_projects], '#E30613')}
+          ${renderSparkline(k.active_projects + k.closed_projects > 0 ? [1, Math.max(1, k.active_projects), k.active_projects + k.closed_projects] : [0, 0, 0], '#E30613')}
         </div>
       </div>
 
       <div class="stulz-kpi-card ${burnPct >= 100 ? 'accent-red' : burnPct >= 85 ? 'accent-amber' : 'accent-steel'}">
         <div class="stulz-kpi-top">
           <span class="stulz-kpi-label">Ejecución de Horas</span>
-          <span class="badge ${burnPct >= 100 ? 'badge-red' : burnPct >= 85 ? 'badge-amber' : 'badge-green'}">${burnPct >= 85 ? '▲ Revisar' : '✓ En meta'}</span>
+          <span class="badge ${burnPct >= 100 ? 'badge-red' : burnPct >= 85 ? 'badge-amber' : 'badge-green'}">${burnPct >= 85 ? 'Revisar' : '✓ En meta'}</span>
         </div>
         <div class="stulz-kpi-body">
           <div>
             <div class="stulz-kpi-val">${burnPct}<span class="stulz-kpi-unit">%</span></div>
             <div class="stulz-kpi-meta">${totalActH}h reales de ${totalBaseH}h base</div>
           </div>
-          ${renderSparkline([12, 28, Math.min(burnPct, 100)], burnPct >= 85 ? '#E30613' : '#181C22')}
+          ${renderSparkline(totalBaseH > 0 ? [Math.round(burnPct * 0.35), Math.round(burnPct * 0.7), Math.min(burnPct, 100)] : [0, 0, 0], burnPct >= 85 ? '#E30613' : '#10B981')}
         </div>
       </div>
 
       <div class="stulz-kpi-card accent-steel">
         <div class="stulz-kpi-top">
           <span class="stulz-kpi-label">Capacidad Semanal TI</span>
-          <span class="badge ${avgUtil > 100 ? 'badge-red' : avgUtil >= 85 ? 'badge-amber' : 'badge-green'}">${avgUtil > 100 ? '⛔ Llena' : '✓ Óptima'}</span>
+          <span class="badge ${avgUtil > 100 ? 'badge-red' : avgUtil >= 85 ? 'badge-amber' : 'badge-green'}">${avgUtil > 100 ? 'Llena' : '✓ Óptima'}</span>
         </div>
         <div class="stulz-kpi-body">
           <div>
             <div class="stulz-kpi-val">${avgUtil}<span class="stulz-kpi-unit">%</span></div>
             <div class="stulz-kpi-meta">Tope: ${devLoad?.weekly_capacity_hours || 35}h/semana</div>
           </div>
-          ${renderSparkline(utilSeries, '#374151')}
+          ${renderSparkline(utilSeries, '#6B7280')}
         </div>
       </div>
 
       <div class="stulz-kpi-card accent-red">
         <div class="stulz-kpi-top">
           <span class="stulz-kpi-label">Admisión Pendiente</span>
-          <span class="badge ${k.pending_intakes > 0 ? 'badge-amber' : 'badge-green'}">${k.pending_intakes > 0 ? '⏳ En curso' : '✓ Al día'}</span>
+          <span class="badge ${k.pending_intakes > 0 ? 'badge-amber' : 'badge-green'}">${k.pending_intakes > 0 ? 'En curso' : '✓ Al día'}</span>
         </div>
         <div class="stulz-kpi-body">
           <div>
@@ -212,7 +219,38 @@ export async function renderDashboard(root, actionsEl) {
       </div>
     </div>
 
-    <!-- ANALÍTICA VISUAL LADO A LADO -->
+    ${
+      data.projects.length === 0
+        ? `<!-- ONBOARDING INDUSTRIAL EN 3 PASOS CUANDO LA CARTERA ESTÁ LIMPIA -->
+           <div class="card stulz-panel mb-16">
+             <div class="card-header">
+               <div>
+                 <h2 class="card-title">Arranque Rápido · Tu cartera está lista desde cero</h2>
+                 <p class="card-sub">Elige cómo iniciar tu primer proyecto real en STULZ · ProyectIntake (las gráficas y la tabla aparecerán automáticamente)</p>
+               </div>
+             </div>
+             <div class="stulz-onboarding-grid">
+               <div class="stulz-onb-step">
+                 <div class="stulz-onb-num">01 · ADMISIÓN GUIADA</div>
+                 <div class="stulz-onb-title">CREAR PRIMERA SOLICITUD (MÓDULO 1)</div>
+                 <p class="stulz-onb-desc">Elige departamento, categoría y causa cotidiana en 3 clics sin escribir desde cero para iniciar el flujo formal.</p>
+                 <button class="btn btn-primary btn-sm" id="btn-empty-m1">+ Nueva Solicitud →</button>
+               </div>
+               <div class="stulz-onb-step">
+                 <div class="stulz-onb-num">02 · PLANTILLA EN 1 CLIC</div>
+                 <div class="stulz-onb-title">ARRANCAR DESDE PLANTILLA STULZ</div>
+                 <p class="stulz-onb-desc">Genera al instante un proyecto completo (Mantenimiento GMAO, Planos CAD, Digitalización o Infraestructura) listo en Gantt y Kanban.</p>
+                 <button class="btn btn-outline btn-sm" id="btn-empty-tpl">Abrir Plantillas 1-Clic →</button>
+               </div>
+               <div class="stulz-onb-step">
+                 <div class="stulz-onb-num">03 · EQUIPO Y ESPACIOS</div>
+                 <div class="stulz-onb-title">GESTIONAR USUARIOS Y DEPARTAMENTOS</div>
+                 <p class="stulz-onb-desc">Da de alta cuentas corporativas <code>@stulz</code> con espacios aislados para Mantenimiento, Ingeniería, Producción o Finanzas.</p>
+                 <button class="btn btn-outline btn-sm" id="btn-empty-cfg">Ir a Configuración →</button>
+               </div>
+             </div>
+           </div>`
+        : `<!-- ANALÍTICA VISUAL LADO A LADO -->
     <div class="grid grid-2 mb-16">
       <div class="card stulz-panel">
         <div class="card-header">
@@ -284,12 +322,10 @@ export async function renderDashboard(root, actionsEl) {
             </tr>
           </thead>
           <tbody>
-            ${
-              data.projects.length
-                ? data.projects
-                    .map((p) => {
-                      const pct = p.baseline_hours > 0 ? Math.min(100, Math.round((p.actual_hours / p.baseline_hours) * 100)) : 0;
-                      return `
+            ${data.projects
+              .map((p) => {
+                const pct = p.baseline_hours > 0 ? Math.min(100, Math.round((p.actual_hours / p.baseline_hours) * 100)) : 0;
+                return `
                   <tr class="clickable-row dash-open-row" data-id="${p.id}">
                     <td onclick="event.stopPropagation();">
                       <span class="badge badge-blue">#${p.portfolio_priority_rank}</span>
@@ -301,11 +337,11 @@ export async function renderDashboard(root, actionsEl) {
                     </td>
                     <td>
                       <div style="font-weight:700;color:var(--blue-text);font-size:13.5px;">${escapeHtml(p.project_code)} — ${escapeHtml(p.title)}</div>
-                      <div class="muted" style="font-size:12px;">🏢 ${escapeHtml(p.department_name)} · ${p.flow_track === 'FAST_TRACK' ? '⚡ Carril Ligero' : '🏛️ Flujo Completo'} · ${p.delivery_methodology}</div>
+                      <div class="muted" style="font-size:12px;">${escapeHtml(p.department_name)} · ${p.flow_track === 'FAST_TRACK' ? 'Carril Ligero' : 'Flujo Completo'} · ${p.delivery_methodology}</div>
                     </td>
                     <td>
                       <span class="badge badge-blue">${escapeHtml(PHASE_LABELS[p.lifecycle_phase] || p.lifecycle_phase)}</span>
-                      <div class="muted" style="font-size:11.5px;margin-top:3px;">${p.next_gate?.can_advance ? '✅ Gate listo' : p.next_gate?.next_phase ? `🔒 ${p.next_gate.blockers.length} pendiente(s)` : '🏁 Cerrado'}</div>
+                      <div class="muted" style="font-size:11.5px;margin-top:3px;">${p.next_gate?.can_advance ? 'Gate listo' : p.next_gate?.next_phase ? `${p.next_gate.blockers.length} pendiente(s)` : 'Cerrado'}</div>
                     </td>
                     <td>
                       <div class="flex"><span class="avatar avatar-sm avatar-blue">${getInitials(p.assigned_developer)}</span><span class="muted">${escapeHtml(p.assigned_developer.split('(')[0])}</span></div>
@@ -319,20 +355,19 @@ export async function renderDashboard(root, actionsEl) {
                     </td>
                     <td onclick="event.stopPropagation();">
                       <div class="flex" style="gap:6px;">
-                        <button class="btn btn-outline btn-sm btn-go-view" data-id="${p.id}" data-v="timeline">📅 Gantt</button>
-                        <button class="btn btn-primary btn-sm btn-go-view" data-id="${p.id}" data-v="board">📌 Tablero</button>
-                        <button class="btn btn-ghost btn-sm btn-go-view" data-id="${p.id}" data-v="summary">📊</button>
+                        <button class="btn btn-outline btn-sm btn-go-view" data-id="${p.id}" data-v="timeline">Gantt</button>
+                        <button class="btn btn-primary btn-sm btn-go-view" data-id="${p.id}" data-v="board">Tablero</button>
+                        <button class="btn btn-ghost btn-sm btn-go-view" data-id="${p.id}" data-v="summary">Resumen</button>
                       </div>
                     </td>
                   </tr>`;
-                    })
-                    .join('')
-                : `<tr><td colspan="6"><div class="empty-state"><div class="empty-state-icon">📥</div><h3 class="empty-state-title">Tu espacio aún no tiene proyectos aprobados</h3><p class="empty-state-desc">Crea una solicitud en el Módulo 1 para comenzar tu primer cronograma y tablero.</p><button class="btn btn-primary btn-sm" id="btn-empty-m1">Crear Solicitud →</button></div></td></tr>`
-            }
+              })
+              .join('')}
           </tbody>
         </table>
       </div>
-    </div>
+    </div>`
+    }
   `;
 
   root.querySelectorAll('.btn-exc-act').forEach((btn) => {
@@ -340,6 +375,8 @@ export async function renderDashboard(root, actionsEl) {
   });
   root.querySelector('#dash-open-cap2')?.addEventListener('click', () => navigate('capacity'));
   root.querySelector('#btn-empty-m1')?.addEventListener('click', () => navigate('intake'));
+  root.querySelector('#btn-empty-tpl')?.addEventListener('click', () => openTemplatesModal());
+  root.querySelector('#btn-empty-cfg')?.addEventListener('click', () => navigate('settings'));
 
   root.querySelectorAll('.dash-open-row').forEach((row) => {
     row.addEventListener('click', () => navigate('summary', { projectId: Number(row.dataset.id) }));

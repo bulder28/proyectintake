@@ -287,24 +287,22 @@ export function renderContextualHelpBanner(viewKey) {
 
   host.classList.remove('hidden');
   host.innerHTML = `
-    <div class="help-guide-card" role="note" aria-label="Guía rápida de esta pantalla">
+    <div class="help-guide-card help-guide-compact" role="note" aria-label="Guía rápida de esta pantalla">
       <div class="help-guide-main">
         <div class="help-guide-head">
-          <span class="help-guide-badge">💡 ¿Qué hago aquí?</span>
+          <span class="help-guide-badge">GUÍA</span>
           <strong>${escapeHtml(guide.title)}</strong>
-        </div>
-        <p class="help-guide-plain">${escapeHtml(guide.plain)}</p>
-        <div class="help-guide-role">
-          <strong>👉 Para tu perfil actual:</strong> ${escapeHtml(roleStep)}
+          <span class="help-guide-inline-sep">·</span>
+          <span class="help-guide-role-inline">${escapeHtml(roleStep)}</span>
         </div>
         <div class="help-guide-footer">
-          <span class="help-guide-tip">💬 <em>Consejo:</em> ${escapeHtml(guide.tip)}</span>
+          <span class="help-guide-tip"><em>Consejo:</em> ${escapeHtml(guide.tip)}</span>
           <div class="help-term-list">${termPills}</div>
         </div>
       </div>
       <div class="help-guide-actions">
-        <button type="button" class="btn btn-primary btn-sm" id="btn-help-tour">📖 Tour y Glosario</button>
-        <button type="button" class="btn btn-outline btn-sm" id="btn-help-hide" title="Puedes volver a activar el Modo Guía desde la barra superior">Ocultar guía</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btn-help-tour">Tour y Glosario</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-help-hide" title="Puedes volver a activar el Modo Guía desde la barra superior">Ocultar</button>
       </div>
     </div>
   `;
@@ -344,7 +342,7 @@ export function syncGuideToggleButton() {
   const on = isGuideModeEnabled();
   btn.classList.toggle('active', on);
   btn.setAttribute('aria-pressed', String(on));
-  btn.textContent = on ? '💡 Guía: ON' : '💡 Guía: OFF';
+  btn.textContent = on ? 'GUÍA: ON' : 'GUÍA: OFF';
 }
 
 export function openHelpCenterModal(initialTab = 'tour') {

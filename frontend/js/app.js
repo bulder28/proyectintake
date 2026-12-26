@@ -76,7 +76,12 @@ export function escapeHtml(str) {
 }
 
 export function getInitials(name) {
-  const parts = String(name || 'US').trim().split(/\s+/);
+  const clean = String(name || 'US')
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[^A-Za-zÀ-ÿ0-9\s]/g, ' ')
+    .trim();
+  const parts = clean.split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'US';
   return ((parts[0]?.[0] || '') + (parts[1]?.[0] || parts[0]?.[1] || '')).toUpperCase();
 }
 
@@ -739,7 +744,7 @@ async function bootstrap() {
     const html = state.alerts.length
       ? state.alerts.map((a) => `<div class="banner banner-warning"><strong>[${escapeHtml(a.alert_type)}]</strong> ${escapeHtml(a.message)}</div>`).join('')
       : '<div class="banner banner-success">Sin alertas críticas activas en cartera.</div>';
-    openModal('Centro de Alertas y Supervisión', html + '<button class="btn btn-outline btn-sm" id="btn-go-outbox">Ver Bandeja SMTP/GitHub/Jira →</button>');
+    openModal('Centro de Alertas y Supervisión', html + '<button class="btn btn-outline btn-sm" id="btn-go-outbox">Ver Bandeja de Notificaciones →</button>');
     document.getElementById('btn-go-outbox').addEventListener('click', () => {
       closeModal();
       navigate('settings');
@@ -778,7 +783,12 @@ async function bootstrap() {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('pi_theme', theme);
     const tBtn = document.getElementById('btn-toggle-theme');
-    if (tBtn) tBtn.textContent = theme === 'dark' ? '☀️' : '🌙';
+    if (tBtn) {
+      tBtn.innerHTML =
+        theme === 'dark'
+          ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>'
+          : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+    }
   };
   applyTheme(localStorage.getItem('pi_theme') || 'light');
   document.getElementById('btn-toggle-theme')?.addEventListener('click', () => {

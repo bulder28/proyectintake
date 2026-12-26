@@ -2861,3 +2861,120 @@ p, textarea, input, select, .help-guide-plain, .help-guide-role, .help-guide-tip
   color: #F3F4F6 !important;
   border-color: #3B4354 !important;
 }
+
+/* ==================== PULIDO UX EXPERTO (7 MEJORAS DE AUDITORÍA) ==================== */
+/* 1. Contraste WCAG 2.2 AA (>6:1) en textos pequeños oscuros y avatar corporativo STULZ */
+[data-theme="dark"] .stulz-app-sub,
+[data-theme="dark"] .proj-header-kicker,
+[data-theme="dark"] .stulz-hero-eyebrow {
+  color: #FF6B73 !important;
+}
+[data-theme="dark"] .topbar-icon-light {
+  color: #D1D5DB !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+[data-theme="dark"] .topbar-icon-light:hover {
+  color: #FFFFFF !important;
+  background: #232833 !important;
+}
+.avatar-purple,
+#user-avatar-chip {
+  background: #E30613 !important;
+  color: #FFFFFF !important;
+}
+
+/* 2. Subcabecera de acciones en 1 sola fila horizontal limpia */
+.workspace-breadcrumb-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 24px !important;
+}
+.workspace-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+}
+.stulz-filter-select {
+  height: 32px;
+  max-width: 220px;
+  padding: 4px 10px;
+}
+
+/* 3. Banner de Guía compacto + Hero equilibrado para ganar espacio "above the fold" */
+.help-guide-compact {
+  padding: 8px 14px !important;
+  align-items: center !important;
+}
+.help-guide-compact .help-guide-head {
+  flex-wrap: wrap;
+  margin-bottom: 3px;
+  font-size: 12.8px;
+}
+.help-guide-inline-sep {
+  opacity: 0.45;
+}
+.help-guide-role-inline {
+  font-weight: 400;
+  color: var(--color-text-muted);
+  text-transform: none !important;
+  letter-spacing: 0.01em;
+}
+.stulz-hero-card {
+  padding: 14px 20px !important;
+}
+
+/* 4. Sidebar en 1 sola línea por ítem sin saltos innecesarios */
+.side-item {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 5. Tarjeta de Arranque Rápido en 3 pasos (Guided Empty State) */
+.stulz-onboarding-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+@media (max-width: 960px) {
+  .stulz-onboarding-grid { grid-template-columns: 1fr; }
+  .workspace-actions { flex-wrap: wrap; }
+}
+.stulz-onb-step {
+  border: 1px solid var(--color-border-strong);
+  border-top: 3px solid #E30613;
+  background: var(--bg-subtle);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+.stulz-onb-num {
+  font-family: 'Cascadia Mono', 'Consolas', monospace;
+  font-size: 11px;
+  font-weight: 800;
+  color: #FF6B73;
+  letter-spacing: 0.08em;
+}
+:root:not([data-theme="dark"]) .stulz-onb-num {
+  color: #E30613;
+}
+.stulz-onb-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--color-text-primary);
+  letter-spacing: 0.04em;
+}
+.stulz-onb-desc {
+  margin: 0 0 6px 0;
+  font-size: 12.8px;
+  line-height: 1.45;
+  color: var(--color-text-muted);
+  flex: 1;
+}
