@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth import hash_password
-from app.integrations import set_config_value
+from app.integrations import get_config_value, set_config_value
 from app.models import (
     AsyncUpdate,
     BudgetLine,
@@ -487,6 +487,8 @@ def ensure_multi_department_workspaces(db: Session) -> None:
     Permite probar inmediatamente que el Jefe de Mantenimiento solo ve sus cronogramas y tareas,
     y el Jefe de Proyectos de Ingeniería solo ve los suyos, sin alterar los IDs base del seed.
     """
+    if get_config_value(db, "disable_demo_user_seed", False):
+        return
     today = date.today()
     pwd = hash_password("demo123")
 

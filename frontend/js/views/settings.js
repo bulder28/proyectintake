@@ -52,7 +52,7 @@ export async function renderSettingsView(root) {
                 <strong style="font-size:12.5px;display:block;margin-bottom:8px;">+ Nuevo Usuario Corporativo</strong>
                 <div class="form-grid">
                   <div class="form-group"><label>Nombre completo *</label><input type="text" name="full_name" required placeholder="Ej. Pedro Gil (Jefe Planta)" /></div>
-                  <div class="form-group"><label>Correo *</label><input type="email" name="email" required placeholder="pedro.planta@empresa.local" /></div>
+                  <div class="form-group"><label>Correo *</label><input type="text" inputmode="email" name="email" required placeholder="usuario@stulz" /></div>
                   <div class="form-group"><label>Contraseña inicial *</label><input type="password" name="password" required minlength="6" placeholder="mín. 6 caracteres" /></div>
                   <div class="form-group">
                     <label>Rol RBAC *</label>
