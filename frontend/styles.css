@@ -2661,3 +2661,203 @@ textarea { min-height: 70px; resize: vertical; }
   color: var(--color-text-primary);
   padding: 4px 2px;
 }
+
+/* ==================== TIPOGRAFÍA INDUSTRIAL DIN (BAHNSCHRIFT) + MAYÚSCULAS + FIXES MODO OSCURO Y LAYOUT ==================== */
+html, body {
+  font-family: 'Bahnschrift', 'DIN Alternate', 'Segoe UI', Arial, sans-serif !important;
+  font-size: 14px;
+  letter-spacing: 0.015em;
+  overflow-x: hidden;
+}
+.mono, code, .issue-key, .story-pts, .stulz-kpi-val, .xl-num-input, .xl-date-input {
+  font-family: 'Cascadia Mono', 'Consolas', monospace !important;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Mayúsculas industriales nítidas en títulos, menús, botones, cabeceras de tabla, campos y etiquetas */
+h1.workspace-title,
+.card-title,
+.side-item,
+.side-group-btn,
+.btn,
+.btn-jira-create,
+.btn-guide-top,
+.btn-fs-top,
+.filter-pill,
+.badge,
+.breadcrumbs,
+.stulz-kpi-label,
+.form-group label,
+table thead th {
+  text-transform: uppercase;
+  letter-spacing: 0.045em;
+}
+h1.workspace-title {
+  font-size: 20px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em !important;
+}
+.card-title {
+  font-size: 14.5px !important;
+  font-weight: 700 !important;
+}
+.side-item {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+}
+.form-group label {
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+}
+.btn {
+  font-size: 12px !important;
+  font-weight: 700 !important;
+}
+/* Texto de lectura largo y controles de entrada permanecen en formato natural más grande y legible */
+p, textarea, input, select, .help-guide-plain, .help-guide-role, .help-guide-tip, .wiki-content-body, .card-sub, .empty-state-desc {
+  text-transform: none !important;
+  letter-spacing: 0.01em;
+}
+.form-group label.check-row {
+  text-transform: none !important;
+  font-size: 12.8px !important;
+  font-weight: 600 !important;
+}
+.help-guide-plain, .help-guide-role {
+  font-size: 13.2px !important;
+}
+
+/* FIX 1: Barra superior compacta sin desbordamiento derecho (Salir siempre visible) y lupa ⌘ sin solapar */
+.stulz-topbar {
+  width: 100%;
+  max-width: 100vw;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding-right: 12px !important;
+}
+.topbar-left {
+  flex-shrink: 0;
+}
+.topbar-right {
+  min-width: 0;
+  flex-shrink: 1;
+  gap: 6px !important;
+}
+.global-search-wrap {
+  position: relative;
+  flex-shrink: 1;
+  min-width: 150px;
+}
+.global-search-wrap .search-icon {
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  z-index: 2;
+  font-size: 13px;
+  opacity: 0.75;
+}
+.stulz-topbar .global-search-input {
+  width: clamp(160px, 16vw, 235px) !important;
+  padding-left: 30px !important;
+  padding-right: 10px !important;
+  font-size: 12.5px !important;
+}
+.stulz-topbar .role-switcher-wrap {
+  max-width: 245px;
+  flex-shrink: 0;
+  gap: 6px;
+}
+#user-session-label {
+  max-width: 128px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: inline-block;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  text-transform: uppercase;
+}
+[data-theme="dark"] #user-session-label {
+  color: #F3F4F6 !important;
+}
+#btn-logout {
+  flex-shrink: 0;
+  padding: 4px 10px !important;
+}
+
+/* FIX 2: Evitar cualquier recorte horizontal en el área principal y en el banner de guía */
+.jira-body {
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: hidden;
+}
+.jira-main {
+  min-width: 0 !important;
+  flex: 1 1 0% !important;
+  overflow-x: hidden !important;
+}
+#contextual-help-banner {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0 24px 12px 24px;
+}
+.help-guide-card {
+  margin: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+  flex-wrap: wrap;
+}
+.help-guide-actions {
+  flex-direction: row !important;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px !important;
+}
+
+/* FIX 3: Contraste perfecto en Modo Oscuro para botones outline, píldoras de glosario y tarjetas */
+[data-theme="dark"] .btn-outline {
+  background: #1F242D !important;
+  color: #F3F4F6 !important;
+  border-color: #3B4354 !important;
+}
+[data-theme="dark"] .btn-outline:hover:not(:disabled) {
+  background: #2A313E !important;
+  border-color: #E30613 !important;
+  color: #FFFFFF !important;
+}
+[data-theme="dark"] .btn-ghost {
+  color: #E5E7EB !important;
+}
+[data-theme="dark"] .help-term-pill {
+  background: #1F242D !important;
+  border-color: #4B5563 !important;
+  color: #FCA5A5 !important;
+}
+[data-theme="dark"] .help-term-pill:hover {
+  background: #E30613 !important;
+  border-color: #E30613 !important;
+  color: #FFFFFF !important;
+}
+[data-theme="dark"] .filter-pill {
+  background: #1B2028;
+  color: #E5E7EB;
+  border-color: #343B4A;
+}
+[data-theme="dark"] .filter-pill.active {
+  background: #E30613 !important;
+  color: #FFFFFF !important;
+  border-color: #E30613 !important;
+}
+[data-theme="dark"] .stulz-topbar .btn-guide-top.active {
+  background: #3B2809 !important;
+  border-color: #F59E0B !important;
+  color: #FDE68A !important;
+}
+[data-theme="dark"] .stulz-topbar .btn-fs-top {
+  background: #1F242D !important;
+  color: #F3F4F6 !important;
+  border-color: #3B4354 !important;
+}
