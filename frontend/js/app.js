@@ -19,6 +19,7 @@ import { renderReleasesView } from './views/releases.js';
 import { renderAutomationsView } from './views/automations.js';
 import { renderAnalyticsView } from './views/analytics.js';
 import { renderCalendarView } from './views/calendar.js';
+import { INTAKE_CATEGORIES, guessCategoryForDepartment } from './intake_catalog.js';
 
 export const state = {
   users: [],
@@ -530,30 +531,73 @@ export function openGlobalCreateModal(defaultType = 'task', intakeDraft = null) 
         }
       });
     } else {
+      const availDepts =
+        state.currentUser?.role === 'DEPARTMENT_REQUESTER' && state.currentUser?.department_id
+          ? state.departments.filter((d) => d.id === state.currentUser.department_id)
+          : state.departments;
+      const defDept = availDepts.find((d) => d.id === state.currentUser?.department_id) || availDepts[0];
+      const defCatId = guessCategoryForDepartment(defDept?.name || '');
       box.innerHTML = `
         <form id="gc-intake-form">
           <div class="form-grid">
             <div class="form-group">
               <label>Departamento *</label>
-              <select name="department_id">
-                ${(state.currentUser?.role === 'DEPARTMENT_REQUESTER' && state.currentUser?.department_id
-                  ? state.departments.filter((d) => d.id === state.currentUser.department_id)
-                  : state.departments
-                )
-                  .map((d) => `<option value="${d.id}" ${d.id === state.currentUser?.department_id ? 'selected' : ''}>${escapeHtml(d.name)}</option>`)
+              <select name="department_id" id="gc-in-dept">
+                ${availDepts
+                  .map((d) => `<option value="${d.id}" data-name="${escapeHtml(d.name)}" ${d.id === defDept?.id ? 'selected' : ''}>${escapeHtml(d.name)}</option>`)
                   .join('')}
               </select>
             </div>
-            <div class="form-group"><label>Deptos afectados</label><input type="number" min="1" name="affected_departments_count" value="1" /></div>
-            <div class="form-group full"><label>Título de la iniciativa *</label><input type="text" name="title" required value="${escapeHtml(intakeDraft?.title || '')}" /></div>
-            <div class="form-group full"><label>Problema operativo *</label><textarea name="problem_description" required>${escapeHtml(intakeDraft?.problem_description || '')}</textarea></div>
-            <div class="form-group"><label>Ahorro de tiempo *</label><input type="text" name="business_case_time_saved" required placeholder="Ej. 10h/semana" value="${escapeHtml(intakeDraft?.business_case_time_saved || '')}" /></div>
-            <div class="form-group"><label>Valor añadido</label><input type="text" name="business_case_value_added" placeholder="Ej. Menos errores y visibilidad" value="${escapeHtml(intakeDraft?.business_case_value_added || '')}" /></div>
-            <div class="form-group"><label>Mitigación de riesgos</label><input type="text" name="business_case_risk_mitigation" placeholder="Ej. Evita duplicidades" value="${escapeHtml(intakeDraft?.business_case_risk_mitigation || '')}" /></div>
-            <div class="form-group"><label>Usuarios UAT (coma) *</label><input type="text" name="expected_end_users" required placeholder="Laura, Pedro" /></div>
+            <div class="form-group"><label>Deptos afectados</label><input type="number" min="1" name="affected_departments_count" id="gc-in-dcnt" value="1" /></div>
+            <div class="form-group">
+              <label>Categoría cotidiana *</label>
+              <select id="gc-in-cat">
+                ${INTAKE_CATEGORIES.map((c) => `<option value="${c.id}" ${c.id === defCatId ? 'selected' : ''}>${escapeHtml(c.label)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Causa / Caso de uso *</label>
+              <select id="gc-in-cause"></select>
+            </div>
+            <div class="form-group full"><label>Título de la iniciativa *</label><input type="text" name="title" id="gc-in-title" required value="${escapeHtml(intakeDraft?.title || '')}" /></div>
+            <div class="form-group full"><label>Problema operativo *</label><textarea name="problem_description" id="gc-in-prob" required>${escapeHtml(intakeDraft?.problem_description || '')}</textarea></div>
+            <div class="form-group"><label>Ahorro de tiempo *</label><input type="text" name="business_case_time_saved" id="gc-in-time" required value="${escapeHtml(intakeDraft?.business_case_time_saved || '')}" /></div>
+            <div class="form-group"><label>Valor añadido</label><input type="text" name="business_case_value_added" id="gc-in-val" value="${escapeHtml(intakeDraft?.business_case_value_added || '')}" /></div>
+            <div class="form-group"><label>Mitigación de riesgos</label><input type="text" name="business_case_risk_mitigation" id="gc-in-risk" value="${escapeHtml(intakeDraft?.business_case_risk_mitigation || '')}" /></div>
+            <div class="form-group"><label>Usuarios UAT (coma) *</label><input type="text" name="expected_end_users" id="gc-in-uat" required /></div>
           </div>
           <button type="submit" class="btn btn-primary mt-8">Crear Borrador en Módulo 1</button>
         </form>`;
+
+      const gcCat = document.getElementById('gc-in-cat');
+      const gcCause = document.getElementById('gc-in-cause');
+      const gcDept = document.getElementById('gc-in-dept');
+      const applyGcCause = (catId, causeId) => {
+        const cat = INTAKE_CATEGORIES.find((c) => c.id === catId) || INTAKE_CATEGORIES[0];
+        const cause = cat.causes.find((x) => x.id === causeId) || cat.causes[0];
+        document.getElementById('gc-in-title').value = cause.title;
+        document.getElementById('gc-in-prob').value = cause.problem;
+        document.getElementById('gc-in-time').value = cause.timeSaved;
+        document.getElementById('gc-in-val').value = cause.valueAdded;
+        document.getElementById('gc-in-risk').value = cause.riskMitigation;
+        document.getElementById('gc-in-dcnt').value = String(cause.affectedDepts || 1);
+        document.getElementById('gc-in-uat').value = (cat.defaultUsers || []).join(', ');
+      };
+      const fillGcCauses = (catId) => {
+        const cat = INTAKE_CATEGORIES.find((c) => c.id === catId) || INTAKE_CATEGORIES[0];
+        gcCause.innerHTML = cat.causes.map((c) => `<option value="${c.id}">${escapeHtml(c.label)}</option>`).join('');
+        applyGcCause(cat.id, cat.causes[0].id);
+      };
+      gcCat.addEventListener('change', () => fillGcCauses(gcCat.value));
+      gcCause.addEventListener('change', () => applyGcCause(gcCat.value, gcCause.value));
+      gcDept.addEventListener('change', () => {
+        const opt = gcDept.options[gcDept.selectedIndex];
+        const cId = guessCategoryForDepartment(opt?.dataset?.name || '');
+        gcCat.value = cId;
+        fillGcCauses(cId);
+      });
+      if (!intakeDraft?.title) fillGcCauses(defCatId);
+
       document.getElementById('gc-intake-form').addEventListener('submit', async (e) => {
         e.preventDefault();
         const fd = new FormData(e.target);

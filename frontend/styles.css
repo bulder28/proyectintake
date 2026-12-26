@@ -2529,3 +2529,42 @@ textarea { min-height: 70px; resize: vertical; }
   font-size: 12px;
   cursor: pointer;
 }
+
+/* ==================== ADMISIÓN GUIADA POR CATEGORÍAS (CERO REDACCIÓN) ==================== */
+.intake-guided-box {
+  background: var(--bg-subtle);
+  border: 1px solid var(--color-border-strong);
+  border-left: 4px solid #E30613;
+  padding: 12px 14px;
+}
+.intake-guided-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.intake-chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.intake-uat-chip {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  color: var(--color-text-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 9px;
+  cursor: pointer;
+  transition: background-color 0.12s, border-color 0.12s, color 0.12s;
+}
+.intake-uat-chip:hover {
+  border-color: #E30613;
+  color: #E30613;
+}
+.intake-uat-chip.active {
+  background: #E30613;
+  border-color: #E30613;
+  color: #FFFFFF;
+}
