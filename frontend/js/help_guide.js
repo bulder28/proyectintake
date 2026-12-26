@@ -64,11 +64,11 @@ export const VIEW_GUIDES = {
     terms: ['Puerta de Revisión (Gate)'],
   },
   settings: {
-    title: 'Configuración, Usuarios, Conectores y Seguridad',
-    plain: 'Centro de control para gestionar espacios departamentales, ajustar reglas de negocio, conectar Jira/Trello y auditar la seguridad on-premise.',
+    title: 'Configuración, Usuarios, Correo SMTP y Seguridad',
+    plain: 'Centro de control para gestionar espacios departamentales, ajustar reglas de negocio, configurar correo interno SMTP y auditar la seguridad on-premise.',
     byRole: {
       DEPARTMENT_REQUESTER: 'Puedes rotar tu contraseña personal y consultar el historial transparente de auditoría.',
-      INTERNAL_DEVELOPER: 'Gestiona espacios y usuarios, configura los conectores Jira/Trello y revisa la Postura de Seguridad on-premise.',
+      INTERNAL_DEVELOPER: 'Gestiona espacios y usuarios, configura las notificaciones internas SMTP y revisa la Postura de Seguridad on-premise.',
       PMO_EXECUTIVE: 'Ajusta el umbral del Carril Rápido (horas/departamentos), límites WIP y verifica que la instancia esté endurecida para producción.',
     },
     tip: 'Revisa periódicamente la tarjeta de Postura de Seguridad para validar el endurecimiento del entorno.',

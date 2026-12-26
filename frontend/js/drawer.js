@@ -115,30 +115,16 @@ export async function openTaskDrawer(projectId, taskId, onUpdated) {
       </div>
     </form>
 
-    <!-- Trazabilidad RTM y Sincronización Bidireccional Jira / Trello -->
+    <!-- Trazabilidad RTM -->
     <div class="card mb-12" style="padding:12px;">
-      <div style="font-size:12px;font-weight:700;color:var(--text-sub);margin-bottom:6px;">TRAZABILIDAD RTM Y SINCRONIZACIÓN EXTERNA</div>
-      <div class="flex mb-12">
+      <div style="font-size:12px;font-weight:700;color:var(--text-sub);margin-bottom:6px;">TRAZABILIDAD RTM Y CONTROL DE ALCANCE</div>
+      <div class="flex">
         ${
           task.rtm_requirements.length
             ? task.rtm_requirements.map((rc) => `<span class="badge badge-purple">🔗 ${escapeHtml(rc)}</span>`).join('')
             : '<span class="muted">Sin requisitos RTM enlazados</span>'
         }
         ${task.change_request_id ? `<span class="badge badge-amber">🛡️ Autorizada vía CR #${task.change_request_id}</span>` : ''}
-      </div>
-      <div class="flex-between" style="border-top:1px solid var(--border);padding-top:10px;">
-        <div class="flex">
-          ${task.external_jira_key ? `<span class="badge badge-blue">Jira: ${escapeHtml(task.external_jira_key)}</span>` : '<span class="muted">Jira: sin vincular</span>'}
-          ${task.external_trello_card_id ? `<span class="badge badge-purple">Trello: ${escapeHtml(task.external_trello_card_id.slice(0, 10))}…</span>` : '<span class="muted">Trello: sin vincular</span>'}
-        </div>
-        ${
-          ['INTERNAL_DEVELOPER', 'PMO_EXECUTIVE'].includes(state.currentUser?.role)
-            ? `<div class="flex">
-                <button type="button" class="btn btn-outline btn-sm" id="btn-sync-jira">↻ Jira v3</button>
-                <button type="button" class="btn btn-outline btn-sm" id="btn-sync-trello">↻ Trello v1</button>
-              </div>`
-            : ''
-        }
       </div>
     </div>
 
@@ -306,28 +292,6 @@ export async function openTaskDrawer(projectId, taskId, onUpdated) {
         },
       });
       showToast(`${overview.project_code}-T${task.id} actualizada (capacidad verificada)`, 'success');
-      if (onUpdated) await onUpdated();
-      await openTaskDrawer(projectId, taskId, onUpdated);
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
-  });
-
-  body.querySelector('#btn-sync-jira')?.addEventListener('click', async () => {
-    try {
-      const res = await apiFetch(`/api/integrations/tasks/${task.id}/sync/jira`, { method: 'POST' });
-      showToast(`Jira (${res.sync_status}): ${res.external_jira_key} — ${res.detail}`, 'success');
-      if (onUpdated) await onUpdated();
-      await openTaskDrawer(projectId, taskId, onUpdated);
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
-  });
-
-  body.querySelector('#btn-sync-trello')?.addEventListener('click', async () => {
-    try {
-      const res = await apiFetch(`/api/integrations/tasks/${task.id}/sync/trello`, { method: 'POST' });
-      showToast(`Trello (${res.sync_status}): lista ${res.target_list_id} — ${res.detail}`, 'success');
       if (onUpdated) await onUpdated();
       await openTaskDrawer(projectId, taskId, onUpdated);
     } catch (err) {

@@ -11,17 +11,7 @@ export async function renderSettingsView(root) {
     canEdit ? apiFetch('/api/users').catch(() => []) : Promise.resolve([]),
   ]);
   const integ = cfg.integrations_settings?.value || {};
-  const listMap = integ.trello_list_map || {
-    BACKLOG: 'list_backlog',
-    READY: 'list_ready',
-    IN_PROGRESS: 'list_in_progress',
-    CODE_REVIEW: 'list_review',
-    QA_INTERNAL: 'list_qa',
-    DONE: 'list_done',
-    BLOCKED: 'list_blocked',
-  };
   const dict = (cfg.ambiguous_terms_dictionary?.value || []).join(', ');
-  const origin = window.location.origin;
 
   const badgeBool = (ok, yesText, noText) =>
     `<span class="badge ${ok ? 'badge-green' : 'badge-amber'}">${ok ? '✓ ' + yesText : '⚠ ' + noText}</span>`;
@@ -115,7 +105,7 @@ export async function renderSettingsView(root) {
                 <span>Cabeceras OWASP (X-Frame, nosniff, no-store)</span>${badgeBool(posture.security_headers_enabled, 'Activas', 'Inactivas')}
                 <span>Bloqueo anti-SSRF (IMDS / esquemas peligrosos)</span>${badgeBool(posture.ssrf_imds_blocked, 'Activo', 'Inactivo')}
                 <span>Swagger / OpenAPI (/docs) oculto en producción</span>${badgeBool(posture.api_docs_disabled, 'Bloqueado (404)', 'Visible (Demo)')}
-                <span>Secretos Webhooks (Jira / Trello / CI-CD)</span><span class="muted">${posture.jira_webhook_secret_configured ? '✓Jira' : '○Jira'} · ${posture.trello_hmac_secret_configured ? '✓Trello' : '○Trello'} · ${posture.cicd_ingest_token_configured ? '✓CI/CD' : '○CI/CD'}</span>
+                <span>Token de ingesta CI/CD (SHA-256)</span>${badgeBool(posture.cicd_ingest_token_configured, 'Configurado', 'Opcional')}
                 <span>Motor de Base de Datos</span><span class="badge badge-blue">${escapeHtml(posture.db_url_type.toUpperCase())}</span>
               </div>
               ${
@@ -192,79 +182,38 @@ export async function renderSettingsView(root) {
         </form>
       </div>
 
-      <!-- Conectores Bidireccionales Jira Cloud v3 + Trello v1 + SMTP -->
+      <!-- Correo Interno Corporativo (SMTP) -->
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">Integración Bidireccional: Jira Cloud v3, Trello v1 y SMTP</h2>
-            <p class="card-sub">Autenticación API Token (Jira Basic Auth), Key+Token (Trello) y Webhooks entrantes</p>
+            <h2 class="card-title">📧 Correo Interno Corporativo (SMTP)</h2>
+            <p class="card-sub">Envío de alertas, avisos SLA y notificaciones automáticas dentro de la red STULZ</p>
           </div>
+          <span class="badge ${integ.mode === 'LIVE' ? 'badge-green' : 'badge-gray'}">${integ.mode === 'LIVE' ? '● En vivo (SMTP)' : '○ Registro local'}</span>
         </div>
         <form id="integ-form">
           <div class="form-grid">
-            <div class="form-group">
-              <label>Modo de ejecución</label>
+            <div class="form-group full">
+              <label>Modo de notificaciones por correo</label>
               <select name="mode">
-                <option value="SIMULATED" ${integ.mode !== 'LIVE' ? 'selected' : ''}>SIMULATED (Pruebas locales en bandeja)</option>
-                <option value="LIVE" ${integ.mode === 'LIVE' ? 'selected' : ''}>LIVE (Llamadas reales a Jira / Trello / SMTP)</option>
+                <option value="SIMULATED" ${integ.mode !== 'LIVE' ? 'selected' : ''}>Solo registro interno (no envía correos externos)</option>
+                <option value="LIVE" ${integ.mode === 'LIVE' ? 'selected' : ''}>Activo (enviar correos reales vía servidor SMTP STULZ)</option>
               </select>
             </div>
             <div class="form-group">
-              <label>Jira Project Key</label>
-              <input type="text" name="jira_project_key" value="${escapeHtml(integ.jira_project_key || 'DIG')}" placeholder="DIG" />
-            </div>
-            <div class="form-group full">
-              <label>Jira Cloud Base URL (REST API v3)</label>
-              <input type="url" name="jira_base_url" value="${escapeHtml(integ.jira_base_url || '')}" placeholder="https://tu-empresa.atlassian.net" />
-            </div>
-            <div class="form-group">
-              <label>Jira Account Email</label>
-              <input type="email" name="jira_email" value="${escapeHtml(integ.jira_email || '')}" placeholder="dev@empresa.com" />
-            </div>
-            <div class="form-group">
-              <label>Jira API Token (id.atlassian.com)</label>
-              <input type="text" name="jira_api_token" value="${escapeHtml(integ.jira_api_token || '')}" placeholder="ATATT3x..." />
-            </div>
-            <div class="form-group full">
-              <label>Jira Webhook Secret (Cabecera X-Jira-Webhook-Secret)</label>
-              <input type="text" name="jira_webhook_secret" value="${escapeHtml(integ.jira_webhook_secret || '')}" placeholder="Opcional para validar webhooks entrantes" />
-            </div>
-
-            <div class="form-group">
-              <label>Trello API Key</label>
-              <input type="text" name="trello_api_key" value="${escapeHtml(integ.trello_api_key || '')}" placeholder="32 hex chars" />
-            </div>
-            <div class="form-group">
-              <label>Trello Token</label>
-              <input type="text" name="trello_token" value="${escapeHtml(integ.trello_token || '')}" placeholder="ATTA..." />
-            </div>
-            <div class="form-group">
-              <label>Trello API Secret (HMAC-SHA1 webhook)</label>
-              <input type="text" name="trello_api_secret" value="${escapeHtml(integ.trello_api_secret || '')}" />
-            </div>
-            <div class="form-group">
-              <label>Trello Callback URL pública</label>
-              <input type="url" name="trello_callback_url" value="${escapeHtml(integ.trello_callback_url || '')}" placeholder="https://tu-dominio.com/api/webhooks/trello" />
-            </div>
-            <div class="form-group full">
-              <label>Mapeo Trello (Estado → idList JSON)</label>
-              <textarea name="trello_list_map" class="mono">${escapeHtml(JSON.stringify(listMap))}</textarea>
-            </div>
-            <div class="form-group">
               <label>Servidor SMTP Host</label>
-              <input type="text" name="smtp_host" value="${escapeHtml(integ.smtp_host || '')}" placeholder="smtp.empresa.com" />
+              <input type="text" name="smtp_host" value="${escapeHtml(integ.smtp_host || '')}" placeholder="Ej. smtp.stulz.local" />
             </div>
             <div class="form-group">
-              <label>Remitente SMTP</label>
-              <input type="email" name="smtp_from" value="${escapeHtml(integ.smtp_from || 'noreply@proyectintake.local')}" />
+              <label>Puerto SMTP</label>
+              <input type="number" name="smtp_port" value="${integ.smtp_port ?? 587}" placeholder="587" />
+            </div>
+            <div class="form-group full">
+              <label>Dirección remitente</label>
+              <input type="text" inputmode="email" name="smtp_from" value="${escapeHtml(integ.smtp_from || 'noreply@stulz')}" placeholder="noreply@stulz" />
             </div>
           </div>
-          <div class="banner banner-info mt-8" style="font-size:12px;">
-            <strong>Endpoints Webhooks Entrantes (listos para registrar):</strong><br/>
-            • Jira Cloud (Settings → System → Webhooks): <code class="mono">POST ${origin}/api/webhooks/jira</code><br/>
-            • Trello (Handshake <code>HEAD 200 OK</code> + eventos): <code class="mono">POST ${origin}/api/webhooks/trello</code>
-          </div>
-          <button type="submit" class="btn btn-primary btn-sm" ${!canEdit ? 'disabled' : ''}>Guardar Configuración de Conectores</button>
+          <button type="submit" class="btn btn-primary btn-sm mt-8" ${!canEdit ? 'disabled' : ''}>Guardar Configuración de Correo</button>
         </form>
       </div>
     </div>
@@ -272,8 +221,8 @@ export async function renderSettingsView(root) {
     <div class="card mb-16">
       <div class="card-header">
         <div>
-          <h2 class="card-title">Bandeja de Salida y Sincronización (${outbox.length})</h2>
-          <p class="card-sub">Registro trazable de eventos salientes y entrantes hacia/desde Jira v3, Trello v1, GitHub y SMTP</p>
+          <h2 class="card-title">Bandeja de Notificaciones Internas (${outbox.length})</h2>
+          <p class="card-sub">Registro trazable de alertas y notificaciones generadas por automatizaciones y cambios de estado</p>
         </div>
       </div>
       <div class="table-wrap">
@@ -431,13 +380,6 @@ export async function renderSettingsView(root) {
   root.querySelector('#integ-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    let parsedListMap = listMap;
-    try {
-      parsedListMap = JSON.parse(String(fd.get('trello_list_map') || '{}'));
-    } catch {
-      showToast('El mapeo Trello JSON tiene un error de sintaxis', 'error');
-      return;
-    }
     try {
       await apiFetch('/api/config', {
         method: 'PUT',
@@ -446,23 +388,14 @@ export async function renderSettingsView(root) {
             integrations_settings: {
               ...integ,
               mode: fd.get('mode'),
-              jira_base_url: fd.get('jira_base_url'),
-              jira_email: fd.get('jira_email'),
-              jira_api_token: fd.get('jira_api_token'),
-              jira_project_key: fd.get('jira_project_key'),
-              jira_webhook_secret: fd.get('jira_webhook_secret'),
-              trello_api_key: fd.get('trello_api_key'),
-              trello_token: fd.get('trello_token'),
-              trello_api_secret: fd.get('trello_api_secret'),
-              trello_callback_url: fd.get('trello_callback_url'),
-              trello_list_map: parsedListMap,
               smtp_host: fd.get('smtp_host'),
+              smtp_port: Number(fd.get('smtp_port') || 587),
               smtp_from: fd.get('smtp_from'),
             },
           },
         },
       });
-      showToast('Configuración de integraciones Jira/Trello/SMTP guardada', 'success');
+      showToast('Configuración de correo interno SMTP guardada', 'success');
       renderSettingsView(root);
     } catch (err) {
       showToast(err.message, 'error');
